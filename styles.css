@@ -363,7 +363,7 @@ a.item{text-decoration:none;color:inherit}
 .me-chip svg{width:16px;height:16px}
 .mecard{padding:12px 16px}
 .mecard .kv{font-size:14px;padding:4px 0}
-.linkish{display:block;margin:6px 0 0;font-size:13px;color:var(--green-deep);text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+.linkish{display:inline-block;margin:6px 0 0;font-size:13px;color:var(--green-deep);text-decoration:underline;text-underline-offset:3px;padding:10px 4px;min-height:40px}
 .tiles.three .tile:last-child{grid-column:1/-1;flex-direction:row;align-items:center;min-height:0;gap:14px}
 .tiles.three .tile:last-child .tg{margin:-4px 0 -4px -6px}
 .tiles.three .tile:last-child small{margin-top:4px}
