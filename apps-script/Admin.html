@@ -855,7 +855,7 @@ function adminHelp() {
       '<li>공지 카드의 <b>읽음 N/전체명</b>은 앱에서 그 공지를 연 학우 수예요.</li></ul>' },
     { key: 'v9', title: '캘린더 · 혜택 · 질문 · 통계', html: '<ul><li><b>캘린더</b>: 인스타 \'이달의 캘린더\'와 같은 일정을 넣으면 학우 [이달의 캘린더]에 같은 색으로 보여요. 분류는 공약·정기행사·운영·학사·임용/한능검이에요.</li>' +
       '<li>가장 빠른 방법: 포스터를 만들며 정리한 일정을 <b>[여러 개 한 번에]</b>에 한 줄씩 붙여 넣어요(예: <i>12/8-12/13 2학기 기말시험 기간 #학사</i>). 하나씩은 달력에서 날짜를 누르면 그날로 바로 넣을 수 있어요.</li>' +
-      '<li>매달 인스타에 올린 포스터 그림도 <b>[포스터 올리기]</b>로 한 장 올려 주세요. 학우 캘린더 위에 [인스타에 올린 N월 캘린더 보기]로 보여요.</li>' +
+      '<li>매달 인스타에 올린 포스터 그림도 <b>[포스터 올리기]</b>로 한 장 올려 주세요. 학우 캘린더 위에 [N월 캘린더 사진으로 보기]로 보여요.</li>' +
       '<li>공지 마감일과 학우 본인의 반납일·예약은 학우 캘린더에 회색(앱에서만)으로 저절로 보여요.</li>' +
       '<li><b>혜택</b>: 학교 사이트는 로그인 상태에 따라 링크로 바로 안 들어가질 때가 많아요. 찾아가는 화면을 캡처해 순서대로 올리면, 학우는 혜택을 누를 때 사진부터 보고 [바로 가기]로 들어가요.</li>' +
       '<li><b>자주 묻는 질문</b>: 순서가 작은 것이 위에 보여요. 학우 화면 아래 문의 버튼은 시트 [설정]의 \'문의 연락처\'를 써요.</li>' +
@@ -920,7 +920,7 @@ SECTIONS.cal = function (d) {
     '<p class="hint" style="margin:8px 4px 0">날짜를 누르면 그날로 바로 넣을 수 있어요</p>' +
     '<div class="rc poster-rc"><div class="row"><b class="grow">' + mo + '월 인스타 포스터</b>' + (P && P.photos.length ? '<span class="chip ok">올림</span>' : '<span class="chip mute">아직 안 올림</span>') + '</div>' +
     (P && P.photos.length ? '<div class="pp mini">' + P.photos.map(function (p) { return '<div class="pp-i"><img src="' + esc(p.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></div>'; }).join('') + '</div>' : '') +
-    '<div class="who">학우 캘린더 위에 [인스타에 올린 ' + mo + '월 캘린더 보기]로 보여요' + (P && P.link ? ' · 인스타 링크 있음' : '') + '</div>' +
+    '<div class="who">학우 캘린더 위에 [' + mo + '월 캘린더 사진으로 보기]로 보여요' + (P && P.link ? ' · 인스타 링크 있음' : '') + '</div>' +
     '<div class="acts"><button class="btn line" onclick="openPosterForm()">' + (P ? '포스터 바꾸기' : '포스터 올리기') + '</button></div></div>' +
     '<div class="h2" style="margin-top:22px">' + mo + '월 일정 ' + inMonth.length + '개</div>' +
     (inMonth.length ? inMonth.map(eventCard).join('') : empty(mo + '월 일정이 아직 없어요. [여러 개 한 번에]로 포스터 일정을 붙여 넣으면 가장 빨라요')) + '</div>' +

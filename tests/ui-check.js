@@ -97,9 +97,10 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     // 홈 간격: 타일 사이(세로·가로), 타일→바로 가기, 바로 가기 사이가 눈으로 보기에 같다(타일 그림자 8px 포함)
     const gaps = await pg.evaluate(() => {
       const t = [...document.querySelectorAll('#tiles .tile')].map(e => e.getBoundingClientRect()), mb = [...document.querySelectorAll('.more-btn')].map(e => e.getBoundingClientRect());
-      return [Math.round(t[2].top - (t[0].bottom + 8)), Math.round(t[1].left - (t[0].right + 8)), Math.round(mb[0].top - (t[2].bottom + 8)), Math.round(mb[1].left - mb[0].right), Math.round(mb[0].right - (t[0].right + 8))];
+      return { g: [Math.round(t[2].top - (t[0].bottom + 8)), Math.round(t[1].left - (t[0].right + 8)), Math.round(mb[0].top - (t[2].bottom + 8))], n: mb.length,
+        edges: [Math.round(mb[0].left - t[0].left), Math.round(mb[0].right - (t[1].right + 8))] };
     });
-    ok(gaps.slice(0, 4).every(g => g === gaps[0]) && gaps[4] === 0, '홈 타일·바로 가기 간격이 모두 같고 열이 맞는다 (' + gaps.join(',') + ')');
+    ok(gaps.n === 1 && gaps.g.every(g => g === gaps.g[0]) && gaps.edges.join() === '0,0', '홈 타일 간격과 타일→[이달의 캘린더] 간격이 같고, 캘린더 버튼이 한 줄 가득 (' + gaps.g.join(',') + ')');
     await pg.click('.more-btn:has-text("이달의 캘린더")'); await settle(); await pg.waitForSelector('.cgrid .cd');
     await pg.waitForFunction(() => document.querySelectorAll('.cd .dots i').length > 0);
     ok(await pg.locator('.cd.today.on').count() === 1, '달력은 오늘이 골라진 채 열린다');
@@ -111,10 +112,13 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     else ok(true, '날짜를 누르면 그날 일정이 아래에 보인다 (내일이 다음 달이라 건너뜀)');
     await pg.click('.cal-head [aria-label="다음 달"]'); ok(/\d+년 \d+월/.test(await pg.textContent('#calTitle')), '다음 달로 넘긴다');
     await pg.click('.top .icon-btn[aria-label="뒤로"]'); await settle();
-    await pg.click('.more-btn:has-text("자주 묻는 질문")'); await settle(); await pg.waitForSelector('.faq details');
+    ok(await pg.locator('.more-btn:has-text("자주 묻는 질문")').count() === 0, '홈에는 [자주 묻는 질문] 버튼이 따로 없다');
+    await pg.click('.help-btn'); await pg.waitForSelector('.help-tabs');
+    ok(await pg.isVisible('#helpGuide') && !(await pg.isVisible('#helpFaq')), "'?'를 누르면 [앱 사용법] 탭부터 보인다");
+    await pg.click('.help-tabs button:has-text("자주 묻는 질문")'); await pg.waitForSelector('#helpFaq .faq details');
     ok(await pg.textContent('.faq summary >> nth=0') !== '' && /과방은 언제/.test(await pg.textContent('#faqBox')), '자주 묻는 질문이 분류별로 보인다');
     await pg.fill('#faq_q', '비밀번호'); ok(await pg.locator('.faq details').count() === 1 && await pg.locator('.faq details[open]').count() === 1, '찾으면 맞는 질문만 펼쳐서 보인다');
-    await shot('12-faq');
+    await shot('12-faq'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
     await pg.evaluate(() => home()); await settle();
     await pg.click('.me-chip'); await settle(); await pg.waitForSelector('.hist-sum'); await pg.waitForSelector('.pref');
     ok(await pg.locator('.hrow').count() >= 2, '내 정보에 지난 대여 기록이 보인다');

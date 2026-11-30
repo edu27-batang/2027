@@ -307,27 +307,41 @@ function taang(name, w, cls) {
 
 /* 사용 설명서(? 아이콘). sections: [{key, title, html}], getWhere: 지금 화면 이름(버그 신고에 붙는다) */
 var HELP = null;
-function setupHelp(getSections, getOpenKey, getWhere) { HELP = { sections: getSections, openKey: getOpenKey, where: getWhere }; }
-function helpBtn() { return '<button class="icon-btn help-btn" aria-label="사용 설명서" onclick="openHelp()">?</button>'; }
-function openHelp() {
+/* faq: {render(box)} 를 주면 설명서 위에 [앱 사용법 | 자주 묻는 질문] 탭이 생긴다(학우 화면) */
+function setupHelp(getSections, getOpenKey, getWhere, faq) { HELP = { sections: getSections, openKey: getOpenKey, where: getWhere, faq: faq || null }; }
+function helpBtn() { return '<button class="icon-btn help-btn" aria-label="' + (HELP && HELP.faq ? '사용 설명서 · 자주 묻는 질문' : '사용 설명서') + '" onclick="openHelp()">?</button>'; }
+function openHelp(tab) {
   if (!HELP) return;
+  if (typeof tab !== 'string') tab = '';
   var secs = HELP.sections(), open = HELP.openKey ? HELP.openKey() : '';
   var m = document.createElement('div'); m.className = 'overlay help';
   m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="사용 설명서">' +
     '<div class="help-head">' + taang('guide', 56) + '<div class="grow"><b>타앙이의 사용 설명서</b><small>궁금한 곳을 눌러 보세요</small></div>' +
     '<button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
-    secs.map(function (s) {
+    (HELP.faq ? '<div class="seg help-tabs" role="tablist"><button role="tab" data-tab="guide">앱 사용법</button><button role="tab" data-tab="faq">자주 묻는 질문</button></div><div id="helpFaq" class="help-faq" hidden></div>' : '') +
+    '<div id="helpGuide">' + secs.map(function (s) {
       return '<details class="help-sec"' + (s.key === open ? ' open' : '') + '><summary>' + s.title + '</summary><div class="help-body"><div class="help-in">' + s.html + '</div></div></details>';
     }).join('') +
     '<div class="bug">' + taang('sorry', 64) + '<div class="grow"><b>오류·버그 신고</b><small>이상한 점을 적어 주면 학생회에 바로 전해져요. 이름은 저장하지 않아요.</small></div></div>' +
     '<label class="field" style="margin:10px 0 8px"><textarea id="bugText" maxlength="1000" style="min-height:96px" placeholder="예: 반납하기에서 물품을 눌러도 선택이 안 돼요"></textarea></label>' +
     '<div class="row" style="justify-content:flex-end"><span class="grow bug-done" id="bugDone"></span><button class="btn sm primary" id="bugBtn">보내기</button></div>' +
-    '</div>';
-  m.onclick = function (e) { if (e.target === m || e.target.closest('[data-x]')) closeOverlay(m); };
+    '</div></div>';
+  var show = function (t) {
+    if (!HELP.faq) return;
+    m.querySelectorAll('.help-tabs button').forEach(function (b) { var on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    m.querySelector('#helpGuide').hidden = t === 'faq';
+    var f = m.querySelector('#helpFaq'); f.hidden = t !== 'faq';
+    if (t === 'faq' && !f.dataset.ready) { f.dataset.ready = '1'; HELP.faq.render(f); }
+  };
+  m.onclick = function (e) {
+    if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
+    var tb = e.target.closest('.help-tabs [data-tab]'); if (tb) show(tb.dataset.tab);
+  };
   m.querySelectorAll('.help-sec summary').forEach(function (sm) { sm.addEventListener('click', function (e) { e.preventDefault(); toggleSec(sm.parentNode); }); });
   m.querySelector('#bugBtn').onclick = function () { sendBug(this, HELP.where ? HELP.where() : ''); };
+  show(tab === 'faq' ? 'faq' : 'guide');
   openOverlay(m);
-  var o = m.querySelector('details[open]'); if (o) setTimeout(function () { o.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60);
+  var o = tab === 'faq' ? null : m.querySelector('#helpGuide details[open]'); if (o) setTimeout(function () { o.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60);
 }
 /* 설명 펼치기·접기를 높이 애니메이션으로 부드럽게 */
 function toggleSec(d) {
