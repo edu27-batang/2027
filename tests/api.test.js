@@ -373,6 +373,28 @@ console.log('\n■ V9 기능: 열 자동 추가 · 공지 사진/예약 게시/�
     err(e.api('adminEventSave', { token: at, date: e.ymd(5), end: e.ymd(4), title: '거꾸로' }), /끝나는 날/);
     eq(e.ok('adminEventDelete', { token: at, id: r.id }).events.length, 0);
   });
+  t('이달의 캘린더: 분류는 인스타 범례 5가지, V9 처음 분류(시험·학생회 등)는 가까운 것으로 읽는다', () => {
+    eq(e.ok('calendar', { token: tok }).categories, ['공약', '정기행사', '운영', '학사', '임용/한능검']);
+    e.add('일정', { '날짜': e.ymd(2), '제목': '옛 분류 일정', '분류': '시험', '사용': '사용' });
+    eq(e.ok('calendar', { token: tok }).events.find(x => x.title === '옛 분류 일정').category, '학사');
+  });
+  t('일정 여러 개를 한 번에 넣고, 한 줄이라도 틀리면 몇 번째 줄인지 알려 준다', () => {
+    const r = e.ok('adminEventBulk', { token: at, items: [
+      { date: e.ymd(1), end: e.ymd(3), title: '바탕 집행부원 서류 모집', category: '운영' },
+      { date: e.ymd(4), title: '종강총회', category: '정기행사' }, { date: e.ymd(5), title: '임용 1차 발표', category: '임용/한능검' }] });
+    eq(r.count, 3); yes(r.events.some(x => x.title === '종강총회' && x.category === '정기행사'));
+    err(e.api('adminEventBulk', { token: at, items: [{ date: e.ymd(1), title: '좋은 줄' }, { date: e.ymd(3), end: e.ymd(1), title: '거꾸로 줄' }] }), /2번째 줄/);
+  });
+  t('이달의 캘린더 포스터: 달마다 사진과 인스타 링크를 올리면 달력에 함께 온다', () => {
+    const PX2 = 'data:image/png;base64,iVBORw0KGgo=';
+    e.ok('adminPosterSave', { token: at, month: '2026-12', photos: [PX2], link: 'https://www.instagram.com/p/abc/' });
+    const P = e.ok('calendar', { token: tok }).posters['2026-12'];
+    eq(P.photos.length, 1); eq(P.link, 'https://www.instagram.com/p/abc/');
+    e.ok('adminPosterSave', { token: at, month: '2026-12', keepPhotos: [], photos: [PX2, PX2], link: '' });
+    eq(e.ok('calendar', { token: tok }).posters['2026-12'].photos.length, 2, '다시 올리면 바꾼다');
+    eq(e.rows('월간캘린더').length, 1);
+    err(e.api('adminPosterSave', { token: at, month: '2026-13' }), /몇 월/);
+  });
   t('내 지난 기록: 대여·예약을 최근 순으로, 요약과 함께', () => {
     const h = e.ok('history', { token: tok });
     eq(h.rentals.length, 2); eq(h.rooms.length, 1); eq(h.summary.roomHours, 2); yes(h.rentals.some(r => r.late));

@@ -105,6 +105,19 @@ a.icon-btn{color:var(--ink)}
 .bar-row .bt{height:10px;border-radius:5px;background:var(--card2);overflow:hidden}
 .bar-row .bt i{display:block;height:100%;border-radius:5px;background:var(--green)}
 .bar-row b{text-align:right;font-variant-numeric:tabular-nums}
+/* 이달의 캘린더(관리자) */
+.cat-pick button i{display:inline-block;width:9px;height:9px;border-radius:5px;background:var(--cc);margin-right:5px;vertical-align:0}
+.cat-pick button.on{background:var(--cs);color:var(--ct);box-shadow:inset 0 0 0 1.5px var(--cc)}
+.eb-list{display:flex;flex-direction:column;gap:6px;margin-top:4px;max-height:40vh;overflow:auto}
+.eb{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--card2)}
+.eb div{min-width:0;display:flex;flex-direction:column}
+.eb b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eb small{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.eb.bad{background:var(--bad-soft)}
+.eb.bad>b{color:var(--bad);width:20px;text-align:center}
+.eb.bad span{font-size:13px;font-weight:600;color:var(--bad)}
+.poster-rc .pp.mini{grid-template-columns:repeat(4,64px)}
+#admCal .cd{cursor:pointer}
 </style>
 </head>
 <body>
@@ -130,7 +143,7 @@ function render() {
   var html = adminTop();
   if (!d.webUrlSet) html += note('시트 [설정]의 웹앱 주소가 비어 있어요. GitHub 주소를 적어야 메일 속 링크와 비밀번호 재설정이 돼요.');
   if (!d.adminEmailsSet) html += note('관리자 이메일이 비어 있어 알림 메일을 받을 수 없어요. 시트의 [설정]에 적어 주세요.');
-  html += '<div class="seg" style="margin-top:10px">' + secBtn('items', '물품', cnt.items) + secBtn('rooms', '강의실', cnt.rooms) + secBtn('sug', '건의', cnt.sug) + secBtn('notices', '공지') + secBtn('cal', '일정') + secBtn('guide', '혜택·질문') + secBtn('members', '회원') + secBtn('stats', '통계') + '</div>';
+  html += '<div class="seg" style="margin-top:10px">' + secBtn('items', '물품', cnt.items) + secBtn('rooms', '강의실', cnt.rooms) + secBtn('sug', '건의', cnt.sug) + secBtn('notices', '공지') + secBtn('cal', '캘린더') + secBtn('guide', '혜택·질문') + secBtn('members', '회원') + secBtn('stats', '통계') + '</div>';
   if (d.mail && d.mail.skipped) html += note('오늘 메일 한도가 모자라 ' + d.mail.skipped + '통을 보내지 못했어요. 한도는 그날 첫 메일을 보낸 때부터 24시간 뒤에 다시 채워져요.');
   else if (d.mail && d.mail.left != null && d.mail.left < 15) html += note('오늘 보낼 수 있는 메일이 ' + d.mail.left + '통 남았어요.');
   html += (SECTIONS[A.sec] || SECTIONS.items)(d);
@@ -840,7 +853,10 @@ function adminHelp() {
       '<li><b>사진</b>: 포스터·안내문을 6장까지 붙일 수 있어요. 학우는 눌러서 크게 봐요.</li>' +
       '<li><b>게시 시각</b>: 정해 두면 그때까지 학우에게 안 보이고 [예약 게시]로 기다려요(30분 단위).</li>' +
       '<li>공지 카드의 <b>읽음 N/전체명</b>은 앱에서 그 공지를 연 학우 수예요.</li></ul>' },
-    { key: 'v9', title: '일정 · 혜택 · 질문 · 통계', html: '<ul><li><b>일정</b>: 시험·방학·행사 날짜를 넣으면 학우 [학과 달력]에 보여요. 공지 마감일과 학우 본인의 반납일·예약은 저절로 함께 보여요.</li>' +
+    { key: 'v9', title: '캘린더 · 혜택 · 질문 · 통계', html: '<ul><li><b>캘린더</b>: 인스타 \'이달의 캘린더\'와 같은 일정을 넣으면 학우 [이달의 캘린더]에 같은 색으로 보여요. 분류는 공약·정기행사·운영·학사·임용/한능검이에요.</li>' +
+      '<li>가장 빠른 방법: 포스터를 만들며 정리한 일정을 <b>[여러 개 한 번에]</b>에 한 줄씩 붙여 넣어요(예: <i>12/8-12/13 2학기 기말시험 기간 #학사</i>). 하나씩은 달력에서 날짜를 누르면 그날로 바로 넣을 수 있어요.</li>' +
+      '<li>매달 인스타에 올린 포스터 그림도 <b>[포스터 올리기]</b>로 한 장 올려 주세요. 학우 캘린더 위에 [인스타에 올린 N월 캘린더 보기]로 보여요.</li>' +
+      '<li>공지 마감일과 학우 본인의 반납일·예약은 학우 캘린더에 회색(앱에서만)으로 저절로 보여요.</li>' +
       '<li><b>혜택</b>: 학교 사이트는 로그인 상태에 따라 링크로 바로 안 들어가질 때가 많아요. 찾아가는 화면을 캡처해 순서대로 올리면, 학우는 혜택을 누를 때 사진부터 보고 [바로 가기]로 들어가요.</li>' +
       '<li><b>자주 묻는 질문</b>: 순서가 작은 것이 위에 보여요. 학우 화면 아래 문의 버튼은 시트 [설정]의 \'문의 연락처\'를 써요.</li>' +
       '<li><b>통계</b>: 기간을 고르고 [보기]. [CSV 내려받기]로 학기 보고서에 붙일 표를 받아요(이름·학번이 들어 있으니 밖으로 보내지 말아요).</li>' +
@@ -884,55 +900,171 @@ function photoPicker(box, keep, opts) {
   return { keepIds: function () { return st.keep.map(function (p) { return p.id; }); }, fresh: function () { return st.fresh.slice(); }, changed: function () { return st.fresh.length || st.keep.length !== (keep || []).length; } };
 }
 
-/* ── 학과 일정 ── */
+/* ── 이달의 캘린더(관리자): 달력에서 날짜를 눌러 바로 넣기 · 여러 줄 붙여 넣기 · 인스타 포스터 올리기 ── */
+function calMonthOf() { if (!A.calMonth) A.calMonth = ymdLocal(new Date()).slice(0, 7); return A.calMonth; }
+function calMonthLabel(ym) { return Number(ym.slice(0, 4)) + '년 ' + Number(ym.slice(5, 7)) + '월'; }
+function adminCalMove(step) {
+  var y = Number(calMonthOf().slice(0, 4)), m = Number(A.calMonth.slice(5, 7)) + step;
+  if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+  A.calMonth = y + '-' + ('0' + m).slice(-2); A.anim = 'tab'; render();
+}
 SECTIONS.cal = function (d) {
-  var list = d.events || [], up = list.filter(function (e) { return !e.past; }), past = list.filter(function (e) { return e.past; });
-  return '<button class="btn primary" style="margin-top:14px" onclick="openEventForm()">' + I.plus.replace('<svg', '<svg width="20" height="20"') + ' 일정 넣기</button>' +
-    '<div id="pane">' + (up.length ? up.map(eventCard).join('') : empty('다가오는 학과 일정이 없어요. 시험·방학·행사 날짜를 넣으면 학우 [학과 달력]에 보여요')) +
-    (past.length ? '<div class="h2" style="margin-top:22px">지난 일정 (30일)</div>' + past.map(eventCard).join('') : '') + '</div>' +
-    '<p class="foot">공지의 마감일은 따로 넣지 않아도 달력에 저절로 나와요. 시트 [일정]에서 직접 고쳐도 돼요</p>';
+  var ym = calMonthOf(), mo = Number(ym.slice(5, 7)), list = (d.events || []).map(function (e) { var x = Object.assign({}, e); x.kind = 'event'; return x; });
+  var inMonth = list.filter(function (e) { return e.date.slice(0, 7) <= ym && (e.end || e.date).slice(0, 7) >= ym; });
+  var P = (d.posters || {})[ym];
+  return '<div class="cal-head"><button class="icon-btn" aria-label="이전 달" onclick="adminCalMove(-1)">' + I.left + '</button><b class="grow">' + calMonthLabel(ym) + '</b>' +
+    '<button class="icon-btn" aria-label="다음 달" onclick="adminCalMove(1)">' + I.right + '</button></div>' +
+    '<div class="row" style="gap:8px"><button class="btn primary" onclick="openEventForm(null,\'' + ym + '-01\')">' + I.plus.replace('<svg', '<svg width="20" height="20"') + ' 일정 넣기</button>' +
+    '<button class="btn soft" onclick="openEventBulk()">여러 개 한 번에</button></div>' +
+    '<div id="pane"><div class="card calc" style="margin-top:12px"><div id="admCal">' + calMonthGrid(ym, inMonth, '', ymdLocal(new Date())) + '</div>' + calLegend(false) + '</div>' +
+    '<p class="hint" style="margin:8px 4px 0">날짜를 누르면 그날로 바로 넣을 수 있어요</p>' +
+    '<div class="rc poster-rc"><div class="row"><b class="grow">' + mo + '월 인스타 포스터</b>' + (P && P.photos.length ? '<span class="chip ok">올림</span>' : '<span class="chip mute">아직 안 올림</span>') + '</div>' +
+    (P && P.photos.length ? '<div class="pp mini">' + P.photos.map(function (p) { return '<div class="pp-i"><img src="' + esc(p.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></div>'; }).join('') + '</div>' : '') +
+    '<div class="who">학우 캘린더 위에 [인스타에 올린 ' + mo + '월 캘린더 보기]로 보여요' + (P && P.link ? ' · 인스타 링크 있음' : '') + '</div>' +
+    '<div class="acts"><button class="btn line" onclick="openPosterForm()">' + (P ? '포스터 바꾸기' : '포스터 올리기') + '</button></div></div>' +
+    '<div class="h2" style="margin-top:22px">' + mo + '월 일정 ' + inMonth.length + '개</div>' +
+    (inMonth.length ? inMonth.map(eventCard).join('') : empty(mo + '월 일정이 아직 없어요. [여러 개 한 번에]로 포스터 일정을 붙여 넣으면 가장 빨라요')) + '</div>' +
+    '<p class="foot">공지 마감일과 학우 본인의 반납일·예약은 학우 캘린더에 저절로(회색) 보여요. 시트 [일정]에서 직접 고쳐도 돼요</p>';
 };
 function eventCard(e) {
-  return '<div class="rc' + (e.past ? ' dim' : '') + '"><div class="row"><span class="chip ' + (e.past ? 'mute' : 'g') + '">' + esc(e.category) + '</span><b class="grow nm" style="white-space:normal">' + esc(e.title) + '</b></div>' +
+  return '<div class="rc' + (e.past ? ' dim' : '') + '"><div class="row"><span class="chip ' + catCls(e.category) + '">' + esc(e.category) + '</span><b class="grow nm" style="white-space:normal">' + esc(e.title) + '</b></div>' +
     '<div class="who">' + esc(e.label) + (e.desc ? ' · ' + esc(e.desc) : '') + '</div>' +
     '<div class="acts"><button class="btn line" onclick="deleteEvent(\'' + jsq(e.id) + '\',this)">지우기</button><button class="btn line" onclick="openEventForm(\'' + jsq(e.id) + '\')">고치기</button></div></div>';
 }
-function openEventForm(id) {
+function catPick(id, cur) {
+  return '<div class="pick-row cat-pick" id="' + id + '">' + CAL_CATS.map(function (c) {
+    return '<button type="button" class="' + catCls(c) + (cur === c ? ' on' : '') + '" data-c="' + esc(c) + '" aria-pressed="' + (cur === c) + '"><i></i>' + esc(c) + '</button>';
+  }).join('') + '</div>';
+}
+function pickOn(m, sel, c) { $$(sel + ' button', m).forEach(function (b) { b.classList.toggle('on', b === c); b.setAttribute('aria-pressed', b === c); }); }
+function openEventForm(id, day) {
   var e = id ? (A.data.events || []).filter(function (x) { return x.id === id; })[0] : null;
-  var cats = A.data.eventCategories || ['학사', '행사', '시험', '방학', '학생회', '기타'];
-  var v = e || { category: '학사', title: '', date: ymdLocal(new Date()), end: '', desc: '' };
+  var v = e || { category: A.lastCat || '학사', title: '', date: day || ymdLocal(new Date()), end: '', desc: '' };
   var m = document.createElement('div'); m.className = 'overlay sheet-up';
   m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="evT"><div class="row"><b id="evT" class="grow" style="font-size:19px">' + (e ? '일정 고치기' : '일정 넣기') + '</b><button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
-    '<div class="field" style="margin-top:14px"><span>분류</span><div class="pick-row" id="evCat">' + cats.map(function (c) { return '<button type="button" class="' + (v.category === c ? 'on' : '') + '" data-c="' + esc(c) + '" aria-pressed="' + (v.category === c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div>' +
-    '<label class="field"><span>일정 이름</span><input id="evTitle" maxlength="50" placeholder="예: 2학기 기말고사" value="' + esc(v.title) + '"></label>' +
-    '<div class="field"><span>날짜 · 하루짜리면 끝나는 날은 비워 두세요</span><div class="due-row"><input id="evDate" type="date" aria-label="시작하는 날" value="' + esc(v.date) + '"><input id="evEnd" type="date" aria-label="끝나는 날" value="' + esc(v.end !== v.date ? v.end || '' : '') + '"></div></div>' +
-    '<label class="field"><span>설명 (선택)</span><input id="evDesc" maxlength="300" placeholder="예: 시험 기간에는 과방을 밤 10시까지 열어요" value="' + esc(v.desc) + '"></label>' +
-    '<button class="btn primary" id="evSave" style="margin-top:12px">' + (e ? '고친 내용 저장하기' : '일정 넣기') + '</button></div>';
-  m.onclick = function (ev) {
-    if (ev.target === m || ev.target.closest('[data-x]')) return closeOverlay(m);
-    var c = ev.target.closest('#evCat button');
-    if (c) { $$('#evCat button', m).forEach(function (b) { b.classList.toggle('on', b === c); b.setAttribute('aria-pressed', b === c); }); return; }
-    var save = ev.target.closest('#evSave'); if (!save) return;
-    var on = m.querySelector('#evCat .on'), f = { category: on ? on.dataset.c : '기타', title: $('#evTitle', m).value.trim(), date: $('#evDate', m).value, end: $('#evEnd', m).value, desc: $('#evDesc', m).value.trim() };
+    '<div class="field" style="margin-top:14px"><span>분류 · 인스타 포스터와 같은 색으로 보여요</span>' + catPick('evCat', eventCat(v.category)) + '</div>' +
+    '<label class="field"><span>일정 이름</span><input id="evTitle" maxlength="50" placeholder="예: 2학기 기말시험 기간" value="' + esc(v.title) + '"></label>' +
+    '<div class="field"><span>날짜 · 하루짜리면 끝나는 날은 비워 두세요</span><div class="due-row"><input id="evDate" type="date" aria-label="시작하는 날" value="' + esc(v.date) + '"><input id="evEnd" type="date" aria-label="끝나는 날" value="' + esc(v.end && v.end !== v.date ? v.end : '') + '"></div></div>' +
+    '<label class="field"><span>설명 (선택)</span><input id="evDesc" maxlength="300" placeholder="예: 저녁 6시, 북악관 1005호" value="' + esc(v.desc) + '"></label>' +
+    '<button class="btn primary" id="evSave" style="margin-top:12px">' + (e ? '고친 내용 저장하기' : '일정 넣기') + '</button>' +
+    (e ? '' : '<button class="btn line" id="evMore" style="margin-top:8px">넣고 하나 더 넣기</button>') + '</div>';
+  var save = function (btn, again) {
+    var on = m.querySelector('#evCat .on'), f = { category: on ? on.dataset.c : '운영', title: $('#evTitle', m).value.trim(), date: $('#evDate', m).value, end: $('#evEnd', m).value, desc: $('#evDesc', m).value.trim() };
     if (f.title.length < 2) { toast('일정 이름을 적어 주세요'); return $('#evTitle', m).focus(); }
     if (!f.date) { toast('날짜를 골라 주세요'); return $('#evDate', m).focus(); }
     if (f.end && f.end < f.date) { toast('끝나는 날은 시작하는 날과 같거나 뒤여야 해요'); return $('#evEnd', m).focus(); }
-    busy(save, true);
+    A.lastCat = f.category; busy(btn, true);
     call('adminEventSave', Object.assign({ token: A.token, id: e ? e.id : '' }, f)).then(function (r) {
-      closeOverlay(m); toast(e ? '일정을 고쳤어요' : '일정을 넣었어요'); A.data.events = r.events; replaceAndKeepScroll();
-    }).catch(function (err) { busy(save, false); onAuthFail(err); });
+      A.data.events = r.events; toast(e ? '일정을 고쳤어요' : '"' + f.title + '"을(를) 넣었어요');
+      if (again) { busy(btn, false); $('#evTitle', m).value = ''; $('#evEnd', m).value = ''; $('#evDesc', m).value = ''; $('#evTitle', m).focus(); var y = window.scrollY; render(); window.scrollTo(0, y); return; }
+      closeOverlay(m); replaceAndKeepScroll();
+    }).catch(function (err) { busy(btn, false); onAuthFail(err); });
+  };
+  m.onclick = function (ev) {
+    if (ev.target === m || ev.target.closest('[data-x]')) return closeOverlay(m);
+    var c = ev.target.closest('#evCat button'); if (c) return pickOn(m, '#evCat', c);
+    var b = ev.target.closest('#evSave'); if (b) return save(b, false);
+    b = ev.target.closest('#evMore'); if (b) return save(b, true);
   };
   openOverlay(m);
+  if (!e) setTimeout(function () { var t = $('#evTitle', m); if (t) t.focus(); }, 320);
 }
+function eventCat(c) { return CAL_CATS.indexOf(c) >= 0 ? c : '운영'; }
 function deleteEvent(id, btn) {
   var e = (A.data.events || []).filter(function (x) { return x.id === id; })[0]; if (!e) return;
-  ask('이 일정을 지울까요?', '"' + e.title + '" 일정이 학우 달력에서 사라져요.', '일정 지우기').then(function (yes) {
+  ask('이 일정을 지울까요?', '"' + e.title + '" 일정이 학우 캘린더에서 사라져요.', '일정 지우기').then(function (yes) {
     if (!yes) return; busy(btn, true);
     call('adminEventDelete', { token: A.token, id: id }).then(function (r) { toast('일정을 지웠어요'); A.data.events = r.events; replaceAndKeepScroll(); })
       .catch(function (err) { busy(btn, false); onAuthFail(err); });
   });
 }
-
+/*
+ * 여러 개 한 번에: 포스터를 만들 때 정리한 일정을 한 줄에 하나씩 붙여 넣는다.
+ *   12/1-12/3 바탕 집행부원 서류 모집 #운영      12월 8일 ~ 12월 13일 2학기 기말시험 기간 학사      12/11 종강총회 (정기행사)
+ * 날짜: 12/1 · 12.1 · 12월 1일, 기간은 - 또는 ~ (끝 날짜의 '월'은 생략 가능: 12/1~3). 분류는 #운영 · (운영) · 맨 끝 낱말. 없으면 위에서 고른 분류.
+ */
+var CAT_WORDS = { '공약': '공약', '정기행사': '정기행사', '행사': '정기행사', '운영': '운영', '학사': '학사', '임용/한능검': '임용/한능검', '임용': '임용/한능검', '한능검': '임용/한능검' };
+function parseEventLines(text, ym, defCat) {
+  var baseY = Number(ym.slice(0, 4)), baseM = Number(ym.slice(5, 7));
+  var D = '(\\d{1,2})\\s*(?:[/.]|월)\\s*(\\d{1,2})\\s*일?(?:\\s*\\([^)]*\\))?';
+  var re = new RegExp('^' + D + '(?:\\s*[-~–]\\s*(?:(\\d{1,2})\\s*(?:[/.]|월)\\s*)?(\\d{1,2})\\s*일?(?:\\s*\\([^)]*\\))?)?\\s+(.+)$');
+  var ymd = function (y, m, d) { var x = new Date(y, m - 1, d, 12); return x.getMonth() === m - 1 ? ymdOfDate(x) : ''; };
+  return text.split(/\n/).map(function (raw) { return raw.trim(); }).filter(String).map(function (line) {
+    var m = re.exec(line);
+    if (!m) return { line: line, error: '맨 앞에 날짜(예: 12/1 또는 12/1-12/3)를 적어 주세요' };
+    var mo = Number(m[1]), y = mo < baseM - 6 ? baseY + 1 : mo > baseM + 6 ? baseY - 1 : baseY;
+    var start = ymd(y, mo, Number(m[2]));
+    var em = m[3] ? Number(m[3]) : mo, ey = em < mo ? y + 1 : y;
+    var end = m[4] ? ymd(ey, em, Number(m[4])) : start;
+    var title = m[5].trim(), cat = '';
+    var t = /\s*(?:#\s*(\S+)|[(\[]\s*([^)\]]+?)\s*[)\]])\s*$/.exec(title);
+    if (t && CAT_WORDS[(t[1] || t[2]).trim()]) { cat = CAT_WORDS[(t[1] || t[2]).trim()]; title = title.slice(0, t.index).trim(); }
+    else { var w = title.split(/\s+/), last = w[w.length - 1]; if (w.length > 1 && CAT_WORDS[last]) { cat = CAT_WORDS[last]; title = w.slice(0, -1).join(' '); } }
+    if (!start || !end) return { line: line, error: '없는 날짜예요' };
+    if (end < start) return { line: line, error: '끝나는 날이 시작하는 날보다 앞이에요' };
+    if (title.length < 2) return { line: line, error: '일정 이름이 없어요' };
+    return { line: line, date: start, end: end === start ? '' : end, title: title.slice(0, 50), category: cat || defCat };
+  });
+}
+function openEventBulk() {
+  var ym = calMonthOf(), mo = Number(ym.slice(5, 7));
+  var m = document.createElement('div'); m.className = 'overlay sheet-up';
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ebT"><div class="row"><b id="ebT" class="grow" style="font-size:19px">일정 여러 개 한 번에</b><button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
+    '<p class="lead" style="margin:6px 0 0">포스터를 만들며 정리한 일정을 한 줄에 하나씩 붙여 넣어 주세요. 아래에 어떻게 들어갈지 바로 보여요.</p>' +
+    '<label class="field" style="margin-top:12px"><span>일정 (한 줄에 하나)</span><textarea id="ebText" style="min-height:150px;font-size:15px" placeholder="' + mo + '/1-' + mo + '/3 바탕 집행부원 서류 모집 #운영\n' + mo + '/8~' + mo + '/13 2학기 기말시험 기간 #학사\n' + mo + '/11 종강총회 #정기행사"></textarea></label>' +
+    '<div class="field"><span>분류를 안 적은 줄은</span>' + catPick('ebCat', A.lastCat || '학사') + '</div>' +
+    '<div id="ebPrev"></div>' +
+    '<button class="btn primary" id="ebSave" style="margin-top:12px" disabled>일정을 적어 주세요</button></div>';
+  var parsed = [];
+  var paint = function () {
+    var on = m.querySelector('#ebCat .on'), def = on ? on.dataset.c : '학사';
+    parsed = parseEventLines($('#ebText', m).value, ym, def);
+    var bad = parsed.filter(function (x) { return x.error; }).length, b = $('#ebSave', m);
+    $('#ebPrev', m).innerHTML = parsed.length ? '<div class="eb-list">' + parsed.map(function (x) {
+      if (x.error) return '<div class="eb bad"><b>✕</b><div><small>' + esc(x.line) + '</small><span>' + esc(x.error) + '</span></div></div>';
+      var lab = Number(x.date.slice(5, 7)) + '/' + Number(x.date.slice(8)) + (x.end ? ' ~ ' + Number(x.end.slice(5, 7)) + '/' + Number(x.end.slice(8)) : '');
+      return '<div class="eb"><span class="chip ' + catCls(x.category) + '">' + esc(x.category) + '</span><div><b>' + esc(x.title) + '</b><small>' + lab + '</small></div></div>';
+    }).join('') + '</div>' : '';
+    b.disabled = !parsed.length || bad > 0;
+    b.textContent = !parsed.length ? '일정을 적어 주세요' : bad ? '빨간 줄 ' + bad + '개를 고쳐 주세요' : parsed.length + '개 넣기';
+  };
+  m.addEventListener('input', paint);
+  m.onclick = function (ev) {
+    if (ev.target === m || ev.target.closest('[data-x]')) return closeOverlay(m);
+    var c = ev.target.closest('#ebCat button'); if (c) { pickOn(m, '#ebCat', c); A.lastCat = c.dataset.c; return paint(); }
+    var b = ev.target.closest('#ebSave'); if (!b || b.disabled) return;
+    busy(b, true);
+    call('adminEventBulk', { token: A.token, items: parsed.map(function (x) { return { date: x.date, end: x.end, title: x.title, category: x.category }; }) }).then(function (r) {
+      closeOverlay(m); toast(r.count + '개 일정을 넣었어요'); A.data.events = r.events; replaceAndKeepScroll();
+    }).catch(function (err) { busy(b, false); onAuthFail(err); });
+  };
+  openOverlay(m);
+}
+function openPosterForm() {
+  var ym = calMonthOf(), mo = Number(ym.slice(5, 7)), P = (A.data.posters || {})[ym] || { photos: [], link: '' };
+  var m = document.createElement('div'); m.className = 'overlay sheet-up';
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="poT"><div class="row"><b id="poT" class="grow" style="font-size:19px">' + mo + '월 인스타 포스터</b><button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
+    '<p class="lead" style="margin:6px 0 0">인스타에 올린 \'이달의 캘린더\' 그림을 그대로 올려 주세요. 학우가 앱 캘린더와 같은 일정이라는 걸 바로 알 수 있어요.</p>' +
+    '<div class="field" style="margin-top:12px"><span>포스터 그림 (4장까지)</span><div id="poPics"></div></div>' +
+    '<label class="field"><span>인스타 게시물 링크 (선택)</span><input id="poLink" type="url" inputmode="url" maxlength="300" placeholder="https://www.instagram.com/p/…" value="' + esc(P.link || '') + '"></label>' +
+    '<button class="btn primary" id="poSave" style="margin-top:12px">저장하기</button></div>';
+  var pick = photoPicker($('#poPics', m), P.photos, { max: 4, big: true });
+  m.onclick = function (ev) {
+    if (ev.target === m || ev.target.closest('[data-x]')) return closeOverlay(m);
+    var b = ev.target.closest('#poSave'); if (!b) return;
+    var link = $('#poLink', m).value.trim();
+    if (link && !/^https?:\/\/\S+$/i.test(link)) { toast('링크는 https:// 로 시작하는 주소를 적어 주세요'); return $('#poLink', m).focus(); }
+    busy(b, true);
+    call('adminPosterSave', { token: A.token, month: ym, photos: pick.fresh(), keepPhotos: pick.keepIds(), link: link }).then(function (r) {
+      closeOverlay(m); toast(mo + '월 포스터를 저장했어요'); A.data.posters = r.posters; replaceAndKeepScroll();
+    }).catch(function (err) { busy(b, false); onAuthFail(err); });
+  };
+  openOverlay(m);
+}
+/* 관리자 달력: 날짜를 누르면 그날로 일정 넣기 */
+document.addEventListener('click', function (e) {
+  var c = e.target.closest && e.target.closest('#admCal [data-d]'); if (c) openEventForm(null, c.dataset.d);
+});
 /* ── 안내: 혜택(사진) · 자주 묻는 질문 ── */
 SECTIONS.guide = function (d) {
   var tab = A.tab.guide === 'faq' ? 'faq' : 'links';
@@ -1086,7 +1218,7 @@ function downloadStats() {
 }
 
 setupHelp(adminHelp, function () { return { items: 'items', rooms: 'rooms', sug: 'sug', notices: 'notices', members: 'members', cal: 'v9', guide: 'v9', stats: 'v9' }[A.sec] || 'daily'; },
-  function () { return '관리자 · ' + ({ items: '물품', rooms: '강의실', sug: '건의', notices: '공지', members: '회원', cal: '일정', guide: '혜택·질문', stats: '통계' }[A.sec] || '') + ' · ' + (A.tab[A.sec] || ''); });
+  function () { return '관리자 · ' + ({ items: '물품', rooms: '강의실', sug: '건의', notices: '공지', members: '회원', cal: '캘린더', guide: '혜택·질문', stats: '통계' }[A.sec] || '') + ' · ' + (A.tab[A.sec] || ''); });
 
 render();
 /* 1분마다 새로 받는다. 창이 열려 있거나, 입력 중이거나, 쓰던 답변·메모가 있으면 미룬다 */

@@ -90,17 +90,24 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     ok(await pg.locator('#bellBtn i').count() === 1, '홈 종에 빨간 숫자(볼 알림)가 있다');
     await pg.click('#bellBtn'); await pg.waitForSelector('.al-list');
     const al = await pg.$$eval('.al-list .qbar b', els => els.map(e => e.textContent));
-    ok(al.some(t => /내일 · 교육학과 개강 총회/.test(t)), '알림함에 내일 학과 일정이 보인다 (' + al.length + '개)');
+    ok(al.some(t => /내일 · 교육학과 종강 총회/.test(t)), '알림함에 내일 학과 일정이 보인다 (' + al.length + '개)');
     await shot('10-alerts');
     await pg.click('.overlay [data-x]'); await pg.waitForTimeout(300);
     ok(await pg.locator('#bellBtn i').count() === 0, '알림함을 한 번 열면 숫자가 사라진다');
-    await pg.click('.more-btn:has-text("학과 달력")'); await settle(); await pg.waitForSelector('.cgrid .cd');
+    // 홈 간격: 타일 사이(세로·가로), 타일→바로 가기, 바로 가기 사이가 눈으로 보기에 같다(타일 그림자 8px 포함)
+    const gaps = await pg.evaluate(() => {
+      const t = [...document.querySelectorAll('#tiles .tile')].map(e => e.getBoundingClientRect()), mb = [...document.querySelectorAll('.more-btn')].map(e => e.getBoundingClientRect());
+      return [Math.round(t[2].top - (t[0].bottom + 8)), Math.round(t[1].left - (t[0].right + 8)), Math.round(mb[0].top - (t[2].bottom + 8)), Math.round(mb[1].left - mb[0].right), Math.round(mb[0].right - (t[0].right + 8))];
+    });
+    ok(gaps.slice(0, 4).every(g => g === gaps[0]) && gaps[4] === 0, '홈 타일·바로 가기 간격이 모두 같고 열이 맞는다 (' + gaps.join(',') + ')');
+    await pg.click('.more-btn:has-text("이달의 캘린더")'); await settle(); await pg.waitForSelector('.cgrid .cd');
     await pg.waitForFunction(() => document.querySelectorAll('.cd .dots i').length > 0);
     ok(await pg.locator('.cd.today.on').count() === 1, '달력은 오늘이 골라진 채 열린다');
-    ok(await pg.locator('.cd .dots i').count() >= 1 && /개강 총회/.test(await pg.textContent('#calAgenda')) && /반납/.test(await pg.textContent('#calAgenda')), '날짜에 점이 찍히고, 다가오는 일정에 학과 일정·내 반납일이 보인다');
+    const barsIn = async () => { await pg.evaluate(() => { const ev = S.cal.events.find(x => x.kind === 'event' && x.end > x.date); S.calDay = ev.date; S.calMonth = ev.date.slice(0, 7); paintCal(); }); const n = await pg.locator('.cd .bars .bar').count(); await pg.evaluate(() => { S.calDay = ymdToday(); S.calMonth = S.calDay.slice(0, 7); paintCal(); }); return n; };
+    ok(await barsIn() >= 6 && await pg.locator('.cd .dots i.mine').count() >= 1 && /종강 총회/.test(await pg.textContent('#calAgenda')) && /반납/.test(await pg.textContent('#calAgenda')), '학과 일정은 색 막대, 내 반납일·공지 마감은 회색 점, 다가오는 일정에 둘 다 보인다');
     await shot('11-calendar');
     const tomorrow = await pg.evaluate(() => ymdToday(1));
-    if (tomorrow.slice(0, 7) === await pg.evaluate(() => S.calMonth)) { await pg.click('.cd[data-d="' + tomorrow + '"]'); ok(/개강 총회/.test(await pg.textContent('#calAgenda')), '날짜를 누르면 그날 일정이 아래에 보인다'); }
+    if (tomorrow.slice(0, 7) === await pg.evaluate(() => S.calMonth)) { await pg.click('.cd[data-d="' + tomorrow + '"]'); ok(/종강 총회/.test(await pg.textContent('#calAgenda')), '날짜를 누르면 그날 일정이 아래에 보인다'); }
     else ok(true, '날짜를 누르면 그날 일정이 아래에 보인다 (내일이 다음 달이라 건너뜀)');
     await pg.click('.cal-head [aria-label="다음 달"]'); ok(/\d+년 \d+월/.test(await pg.textContent('#calTitle')), '다음 달로 넘긴다');
     await pg.click('.top .icon-btn[aria-label="뒤로"]'); await settle();
@@ -155,10 +162,22 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.click('text=새 공지 쓰기'); await pg.waitForSelector('#nfPics .pp-add');
     ok(await pg.locator('#nfPub').count() === 1 && await pg.locator('#nfMail').count() === 0, '공지 쓰기에 사진·게시 시각이 있고, 메일 보내기는 없다');
     await pg.click('.overlay [data-x]'); await pg.waitForTimeout(250);
-    await pg.click('.seg button:has-text("일정")'); await pg.waitForSelector('#pane .rc');
-    ok(await pg.locator('#pane .rc').count() === 2, '학과 일정 2개');
-    await pg.click('text=일정 넣기'); await pg.waitForSelector('#evTitle'); await pg.fill('#evTitle', '겨울방학 시작'); await pg.click('#evCat button:has-text("방학")'); await pg.click('#evSave');
-    await pg.waitForFunction(() => document.querySelectorAll('#pane .rc').length === 3); ok(true, '일정을 넣으면 목록에 바로 보인다');
+    await pg.click('.seg button:has-text("캘린더")'); await pg.waitForSelector('#admCal .cd');
+    const nEv = await pg.locator('#pane .rc:not(.poster-rc)').count();
+    const day = await pg.evaluate(() => A.calMonth + '-20');
+    await pg.click('#admCal [data-d="' + day + '"]'); await pg.waitForSelector('#evTitle');
+    ok(await pg.inputValue('#evDate') === day, '관리자 달력에서 날짜를 누르면 그날로 일정 넣기가 열린다');
+    await pg.fill('#evTitle', '겨울방학 시작'); await pg.click('#evCat button:has-text("학사")'); await pg.click('#evSave');
+    await pg.waitForFunction(n => document.querySelectorAll('#pane .rc:not(.poster-rc)').length === n + 1, nEv); ok(true, '일정을 넣으면 목록에 바로 보인다');
+    await pg.click('text=여러 개 한 번에'); await pg.waitForSelector('#ebText');
+    const mo = await pg.evaluate(() => Number(A.calMonth.slice(5)));
+    await pg.fill('#ebText', mo + '/21-' + mo + '/23 바탕 집행부원 모집 면접 #운영\n' + mo + '월 24일 크리스마스 (정기행사)\n' + mo + '/26 임용 2차 접수 임용\n날짜 없는 줄');
+    ok(/빨간 줄 1개/.test(await pg.textContent('#ebSave')) && await pg.locator('.eb.bad').count() === 1, '붙여 넣으면 바로 미리 보이고, 날짜를 읽을 수 없는 줄은 빨갛게 알려 준다');
+    const cats = await pg.$$eval('.eb:not(.bad) .chip', els => els.map(e => e.textContent)).then(x => x.join(','));
+    ok(cats === '운영,정기행사,임용/한능검', '#분류 · (분류) · 맨 끝 낱말로 분류를 알아본다 (' + cats + ')');
+    await pg.fill('#ebText', mo + '/21-' + mo + '/23 바탕 집행부원 모집 면접 #운영\n' + mo + '/26 임용 2차 접수 임용');
+    await pg.click('#ebSave'); await pg.waitForFunction(n => document.querySelectorAll('#pane .rc:not(.poster-rc)').length === n + 3, nEv);
+    ok(true, '여러 개를 한 번에 넣는다');
     await shot('15-admin-cal');
     await pg.click('.seg button:has-text("혜택·질문")'); await pg.waitForSelector('#pane .rc');
     await pg.click('text=혜택 넣기'); await pg.waitForSelector('#lfName'); await pg.fill('#lfName', '사진만 있는 혜택'); await pg.click('#lfSave');

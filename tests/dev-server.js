@@ -27,8 +27,13 @@ function seed() {
   n({ category: '학사', title: '졸업 요건 한눈에 보기', deadline: '', content: '졸업 이수 학점과 필수 과목은 학과 홈페이지 [학사 안내]를 확인해 주세요.' });
   n({ category: '행사', title: '교육 현장 전문가 초청 특강', deadline: e.ymd(-4), content: '성황리에 마쳤어요. 참석해 준 학우들 고마워요.' });
   // V9: 학과 일정 · 자주 묻는 질문 · 지난 기록
-  e.ok('adminEventSave', { token: at, date: e.ymd(1), title: '교육학과 개강 총회', category: '행사', desc: '저녁 6시, 북악관 1005호' });
-  e.ok('adminEventSave', { token: at, date: e.ymd(12), end: e.ymd(18), title: '2학기 기말고사', category: '시험' });
+  e.ok('adminEventBulk', { token: at, items: [
+    { date: e.ymd(1), title: '교육학과 종강 총회', category: '정기행사' },
+    { date: e.ymd(1), end: e.ymd(3), title: '바탕 집행부원 서류 모집', category: '운영' },
+    { date: e.ymd(1), end: e.ymd(3), title: '동계 계절학기 등록 기간', category: '학사' },
+    { date: e.ymd(8), end: e.ymd(13), title: '2학기 기말시험 기간', category: '학사' },
+    { date: e.ymd(4), title: '한끼밥탕 1차', category: '공약' },
+    { date: e.ymd(29), title: '임용 1차 발표', category: '임용/한능검' }] });
   e.ok('adminFaqSave', { token: at, category: '기타', q: '과방은 언제 열려 있나요?', a: '평일 오전 9시부터 밤 10시까지 열려 있어요.', order: 0 });
   e.add('대여기록', { '상태': '반납완료', '물품번호': 'B-002', '품목': '교육심리학', '구분': '전공서적', '이름': '이학우', '학번': '20260002', '이메일': 'student@kookmin.ac.kr',
     '대여ID': 'R-old1', '대여일시': new Date(Date.now() - 20 * 86400000), '반납기한': new Date(Date.now() - 13 * 86400000), '반납신청일시': new Date(Date.now() - 14 * 86400000), '반납확인일시': new Date(Date.now() - 14 * 86400000) });

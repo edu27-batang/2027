@@ -218,6 +218,53 @@ function shrinkPhoto(file, maxSide) {
   });
 }
 
+/* ── 이달의 캘린더(학우·관리자 공용): 인스타 '이달의 캘린더'와 같은 분류·색. 여러 날 일정은 막대로 이어진다 ── */
+var CAL_CATS = ['공약', '정기행사', '운영', '학사', '임용/한능검'];
+function catCls(c) { var i = CAL_CATS.indexOf(c); return 'c' + (i < 0 ? 2 : i); }
+function ymdOfDate(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function addYmd(ymd, n) { var d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n); return ymdOfDate(d); }
+/* 학과 일정마다 줄(0~5)을 정해 준다: 여러 날 일정이 매일 같은 줄에 이어지게 */
+function calSlots(events, first, last) {
+  var taken = {};
+  events.filter(function (e) { return e.kind === 'event' && (e.end || e.date) >= first && e.date <= last; })
+    .sort(function (a, b) { return a.date.localeCompare(b.date) || (b.end || b.date).localeCompare(a.end || a.date); })
+    .forEach(function (e) {
+      var from = e.date < first ? first : e.date, to = (e.end || e.date) > last ? last : (e.end || e.date), d;
+      for (var k = 0; k < 6; k++) {
+        var free = true;
+        for (d = from; d <= to; d = addYmd(d, 1)) if (taken[d + '#' + k]) { free = false; break; }
+        if (!free) continue;
+        for (d = from; d <= to; d = addYmd(d, 1)) taken[d + '#' + k] = e;
+        break;
+      }
+    });
+  return taken;
+}
+/* 한 달 칸. items: [{kind:'event'|그 밖, date, end, category}] — event는 색 막대, 그 밖은 회색 점 */
+function calMonthGrid(ym, items, selected, today) {
+  var y = Number(ym.slice(0, 4)), mo = Number(ym.slice(5, 7));
+  var lead = new Date(y, mo - 1, 1).getDay(), days = new Date(y, mo, 0).getDate();
+  var taken = calSlots(items, ym + '-01', ym + '-' + ('0' + days).slice(-2)), cells = '';
+  for (var i = 0; i < lead; i++) cells += '<span class="cd blank"></span>';
+  for (var dd = 1; dd <= days; dd++) {
+    var ymd = ym + '-' + ('0' + dd).slice(-2), wd = (lead + dd - 1) % 7, bars = '', more = 0, n = 0, mine = 0;
+    items.forEach(function (x) { if (x.date <= ymd && (x.end || x.date) >= ymd) { n++; if (x.kind !== 'event') mine++; } });
+    for (var k = 0; k < 6; k++) {
+      var e = taken[ymd + '#' + k]; if (!e) continue;
+      if (k >= 3) { more++; continue; }
+      var st = e.date === ymd || wd === 0, en = (e.end || e.date) === ymd || wd === 6;
+      bars += '<i class="bar ' + catCls(e.category) + (st ? ' st' : '') + (en ? ' en' : '') + '" style="top:' + (k * 8) + 'px"></i>';
+    }
+    cells += '<button class="cd' + (ymd === today ? ' today' : '') + (ymd === selected ? ' on' : '') + (wd === 0 ? ' sun' : wd === 6 ? ' sat' : '') + '" data-d="' + ymd + '" aria-label="' + mo + '월 ' + dd + '일' + (n ? ', 일정 ' + n + '개' : '') + '" aria-pressed="' + (ymd === selected) + '">' +
+      '<span class="n">' + dd + '</span><span class="bars">' + bars + '</span><span class="dots">' + (mine ? '<i class="mine"></i>' : '') + (more ? '<b>+' + more + '</b>' : '') + '</span></button>';
+  }
+  return '<div class="wk">' + ['일', '월', '화', '수', '목', '금', '토'].map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div><div class="cgrid">' + cells + '</div>';
+}
+function calLegend(withMine) {
+  return '<div class="cal-legend">' + CAL_CATS.map(function (c) { return '<span><i class="' + catCls(c) + '"></i>' + c + '</span>'; }).join('') +
+    (withMine ? '<span class="me"><i class="mine"></i>앱에서만 · 공지 마감·내 반납·내 예약</span>' : '') + '</div>';
+}
+
 function svg(d, sw) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; }
 var I = {
   back: svg('<path d="M15 5l-7 7 7 7"/>', 2.2),

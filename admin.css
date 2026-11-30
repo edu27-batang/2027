@@ -96,3 +96,16 @@ a.icon-btn{color:var(--ink)}
 .bar-row .bt{height:10px;border-radius:5px;background:var(--card2);overflow:hidden}
 .bar-row .bt i{display:block;height:100%;border-radius:5px;background:var(--green)}
 .bar-row b{text-align:right;font-variant-numeric:tabular-nums}
+/* 이달의 캘린더(관리자) */
+.cat-pick button i{display:inline-block;width:9px;height:9px;border-radius:5px;background:var(--cc);margin-right:5px;vertical-align:0}
+.cat-pick button.on{background:var(--cs);color:var(--ct);box-shadow:inset 0 0 0 1.5px var(--cc)}
+.eb-list{display:flex;flex-direction:column;gap:6px;margin-top:4px;max-height:40vh;overflow:auto}
+.eb{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--card2)}
+.eb div{min-width:0;display:flex;flex-direction:column}
+.eb b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eb small{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.eb.bad{background:var(--bad-soft)}
+.eb.bad>b{color:var(--bad);width:20px;text-align:center}
+.eb.bad span{font-size:13px;font-weight:600;color:var(--bad)}
+.poster-rc .pp.mini{grid-template-columns:repeat(4,64px)}
+#admCal .cd{cursor:pointer}

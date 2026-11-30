@@ -53,7 +53,7 @@ a{color:var(--green-deep)}
 .h2{font-size:14px;font-weight:700;color:var(--sub);margin:26px 4px 10px;letter-spacing:.01em}
 
 /* 홈 타일: 로고처럼 두 겹 두께 */
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;margin:22px 8px 0 0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:22px 8px 0 0} /* 타일 그림자가 오른쪽·아래로 8px 나와서, 눈에 보이는 틈은 10px */
 .tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;min-height:148px;padding:18px 16px 16px;
   background:var(--card);border-radius:22px;box-shadow:4px 4px 0 var(--mint),8px 8px 0 var(--green),0 14px 26px rgba(52,86,88,.18);
   transition:transform .12s ease, box-shadow .12s ease}
@@ -630,7 +630,7 @@ a.btn{text-decoration:none}
 .al-list .qbar.unread .qt b::after{content:"";display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--bad);margin-left:6px;vertical-align:middle}
 .qbar.g .qi{background:var(--green);color:#fff}
 
-.more-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.more-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px} /* 타일 그림자 8px + 틈 10px: 타일 사이와 같은 간격, 가로 줄도 타일 열과 맞는다 */
 .more-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);font-size:14.5px;font-weight:600;color:var(--ink)}
 .more-btn svg{width:19px;height:19px;color:var(--green-deep)}
 .more-btn:active{background:var(--mint-soft)}
@@ -645,22 +645,15 @@ a.btn{text-decoration:none}
 .cgrid.slide-r{animation:calR .26s cubic-bezier(.2,.8,.2,1)}
 @keyframes calL{from{opacity:.2;transform:translateX(18px)}to{opacity:1;transform:none}}
 @keyframes calR{from{opacity:.2;transform:translateX(-18px)}to{opacity:1;transform:none}}
-.cd{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-height:46px;padding:6px 0 4px;border-radius:12px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .cd.blank{pointer-events:none}
 .cd .n{width:28px;height:28px;border-radius:14px;display:grid;place-items:center;font-size:14.5px;font-weight:600}
 .cd.sun .n{color:var(--bad)} .cd.sat .n{color:#4A6FA5}
 .cd.today .n{box-shadow:inset 0 0 0 1.5px var(--green)}
 .cd.on .n{background:var(--green);color:#fff;box-shadow:none}
 .cd:active{background:var(--card2)}
-.cd .dots{display:flex;gap:3px;height:5px}
-.cd .dots i,.cal-legend i{width:5px;height:5px;border-radius:3px;display:inline-block}
-.k-event{background:var(--green)} .k-notice{background:#D69A3A} .k-rent{background:var(--bad)} .k-room{background:#6F8FC0}
 .cal-legend{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
-.cal-legend i{margin-right:4px;vertical-align:middle;width:7px;height:7px;border-radius:4px}
 .qbar.cal-row{padding-left:0;overflow:hidden}
 .qbar.cal-row .bar{flex:none;width:4px;align-self:stretch;margin:-8px 4px -8px 0}
-.qbar.cal-row.k-event .bar{background:var(--green)} .qbar.cal-row.k-notice .bar{background:#D69A3A} .qbar.cal-row.k-rent .bar{background:var(--bad)} .qbar.cal-row.k-room .bar{background:#6F8FC0}
-.qbar.cal-row.k-event,.qbar.cal-row.k-notice,.qbar.cal-row.k-rent,.qbar.cal-row.k-room{background:var(--card)}
 div.qbar.cal-row .qt small{white-space:normal}
 
 .faq{background:var(--card);border-radius:var(--r);box-shadow:var(--sh1);overflow:hidden}
@@ -731,3 +724,24 @@ button.lk{width:100%;text-align:left}
   .home-sub .me-chip{padding:0 9px}
 }
 @media (max-width:300px){ .home-sub .me-chip{max-width:76px;overflow:hidden} }
+
+/* 이달의 캘린더: 인스타 포스터와 같은 분류 색 */
+.c0{--cc:#5FB79C;--cs:#D7F0E7;--ct:#2D7A62} .c1{--cc:#E79A90;--cs:#FBE3DF;--ct:#B84A3F} .c2{--cc:#8FAEDF;--cs:#E1EAF7;--ct:#3A5C9C}
+.c3{--cc:#E3BB5C;--cs:#F7EACA;--ct:#946512} .c4{--cc:#B48FE6;--cs:#EEE4FB;--ct:#7F4FC6}
+.chip.c0,.chip.c1,.chip.c2,.chip.c3,.chip.c4{background:var(--cs);color:var(--ct)}
+.cd{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-height:62px;padding:5px 0 3px;border-radius:12px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.cd .bars{position:relative;width:100%;height:22px;flex:none}
+.cd .bars .bar{position:absolute;left:-1px;right:-1px;height:6px;background:var(--cc)}
+.cd .bars .bar.st{left:5px;border-top-left-radius:3px;border-bottom-left-radius:3px}
+.cd .bars .bar.en{right:5px;border-top-right-radius:3px;border-bottom-right-radius:3px}
+.cd .dots{display:flex;align-items:center;gap:3px;height:8px}
+.cd .dots i.mine,.cal-legend i.mine{width:5px;height:5px;border-radius:3px;background:#9AA9AA;display:inline-block}
+.cd .dots b{font-size:9.5px;font-weight:700;color:var(--sub);line-height:1}
+.cal-legend{gap:6px 12px}
+.cal-legend i{display:inline-block;width:9px;height:9px;border-radius:5px;background:var(--cc);margin-right:4px;vertical-align:-1px}
+.cal-legend .me{flex-basis:100%;text-align:center;color:var(--faint)}
+.qbar.cal-row.c0 .bar,.qbar.cal-row.c1 .bar,.qbar.cal-row.c2 .bar,.qbar.cal-row.c3 .bar,.qbar.cal-row.c4 .bar{background:var(--cc)}
+.qbar.cal-row.mine .bar{background:#C3CFD0}
+.qbar.cal-row{background:var(--card)}
+.cal-poster{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.cal-poster .qbar .qi{background:var(--green);color:#fff}

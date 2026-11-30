@@ -371,13 +371,13 @@ var VIEWS = {
       (n.link ? bottom('<a class="btn primary" href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">' + (n.closed ? '안내 페이지 열기' : '신청·안내 페이지 열기') + ' ' + I.ext.replace('<svg', '<svg width="20" height="20"') + '</a>') : '');
   },
 
-  /* ───────── 학과 달력 ───────── */
+  /* ───────── 이달의 캘린더 ───────── */
   cal: function () {
     if (!S.calMonth) { S.calDay = ymdToday(); S.calMonth = S.calDay.slice(0, 7); }
-    return topbar('학과 달력') +
+    return topbar('이달의 캘린더') +
       '<div class="cal-head"><button class="icon-btn" aria-label="이전 달" onclick="calMove(-1)">' + I.left + '</button><b id="calTitle" class="grow" aria-live="polite"></b>' +
       '<button class="btn sm soft" onclick="openCal()">오늘</button><button class="icon-btn" aria-label="다음 달" onclick="calMove(1)">' + I.right + '</button></div>' +
-      '<div class="card calc"><div id="calGrid"></div><div class="cal-legend"><span><i class="k-event"></i>학과 일정</span><span><i class="k-notice"></i>공지 마감</span><span><i class="k-rent"></i>내 반납일</span><span><i class="k-room"></i>내 예약</span></div></div>' +
+      '<div class="card calc"><div id="calGrid"></div>' + calLegend(true) + '</div>' +
       '<div id="calAgenda"></div>';
   },
   /* ───────── 자주 묻는 질문 ───────── */
@@ -1208,7 +1208,7 @@ function helpSections() {
       '<p>교육학과 학우를 위한 한 화면이에요. 과방·강의실에 붙은 QR 하나로 다섯 가지를 할 수 있어요.</p>' +
       '<ul><li><b>공지</b> 학과 공지를 마감 순서로 한눈에 보기</li><li><b>물품대여</b> 전공서적·복지물품 빌리고 반납하기</li><li><b>강의실 예약</b> ' + esc(room) + ' 시간 단위 예약</li>' +
       '<li><b>건의</b> 학생회에 건의하기(익명 가능)</li><li><b>혜택</b> 학교 시스템·대학생 혜택 바로가기(찾아가는 안내 사진 포함)</li></ul>' +
-      '<p>그 밖에 홈의 <b>종</b>(오늘 챙길 알림: 반납·예약·답변·곧 마감 공지·학과 일정), <b>학과 달력</b>(학과 일정·공지 마감·내 반납일·내 예약), <b>자주 묻는 질문</b>이 있어요.</p>' +
+      '<p>그 밖에 홈의 <b>종</b>(오늘 챙길 알림: 반납·예약·답변·곧 마감 공지·학과 일정), <b>이달의 캘린더</b>(인스타 \'이달의 캘린더\'와 같은 학과 일정 + 공지 마감·내 반납일·내 예약), <b>자주 묻는 질문</b>이 있어요.</p>' +
       '<div class="tip">물품대여는 학생회비 납부자에게만 보여요. 납부했는데 안 보이면 학생회에 문의해 주세요.</div>' },
     { key: 'notices', title: '공지', html:
       '<ol><li>홈 왼쪽 위 <b>공지 동그라미</b>를 눌러요. 빨간 숫자는 아직 안 읽은 공지 수예요.</li>' +
@@ -1249,7 +1249,7 @@ function pad(n) { return (n < 10 ? '0' : '') + n; }
 
 var VIEW_NAME = { home: '홈', rent: '물품대여', pick: '물품 고르기', rented: '대여 완료', mine: '반납 고르기', returned: '반납 완료',
   room: '강의실 예약', roomForm: '예약 정보 입력', roomDone: '예약 완료', roomMine: '내 예약', checkout: '퇴실 사진', checkedOut: '퇴실 완료',
-  suggest: '건의', sgDone: '건의 완료', sgMine: '내 건의', links: '혜택', notices: '공지 목록', notice: '공지 내용', cal: '학과 달력', faq: '자주 묻는 질문',
+  suggest: '건의', sgDone: '건의 완료', sgMine: '내 건의', links: '혜택', notices: '공지 목록', notice: '공지 내용', cal: '이달의 캘린더', faq: '자주 묻는 질문',
   intro: '인트로', login: '로그인', signup: '회원가입', forgot: '비밀번호 찾기', forgotSent: '재설정 메일 보냄', reset: '비밀번호 다시 정하기', resetDone: '비밀번호 변경 완료', profile: '내 정보' };
 setupHelp(helpSections, function () { return HELP_OF[stack[stack.length - 1]] || 'start'; },
   function () { var v = stack[stack.length - 1]; return (VIEW_NAME[v] || v || '홈') + (v === 'room' && S.day ? ' (' + S.day + ')' : ''); });
@@ -1614,14 +1614,14 @@ function openAlerts() {
 }
 function paintBell() { var b = $('#bellBtn'); if (b) b.outerHTML = bellBtn(); }
 
-/* ── 홈의 작은 바로 가기: 학과 달력 · 자주 묻는 질문 ── */
+/* ── 홈의 작은 바로 가기: 이달의 캘린더 · 자주 묻는 질문 ── */
 function homeMore() {
-  return '<div class="more-row"><button class="more-btn" onclick="openCal()">' + I.cal + '<span>학과 달력</span></button>' +
+  return '<div class="more-row"><button class="more-btn" onclick="openCal()">' + I.cal + '<span>이달의 캘린더</span></button>' +
     '<button class="more-btn" onclick="go(\'faq\')">' + I.help + '<span>자주 묻는 질문</span></button></div>';
 }
 
-/* ── 학과 달력: 학과 일정 + 공지 마감 + 내 반납일 + 내 강의실 예약 ── */
-var CAL_KIND = { event: '학과 일정', notice: '공지 마감', rent: '내 반납일', room: '내 예약' };
+/* ── 이달의 캘린더: 인스타그램 '이달의 캘린더'와 같은 학과 일정(색 막대) + 앱에서만 보이는 것(공지 마감·내 반납일·내 예약, 회색 점) ── */
+var CAL_KIND = { notice: '공지 마감', rent: '내 반납일', room: '내 예약' };
 function openCal(day) {
   var d = day || ymdToday();
   S.calDay = d; S.calMonth = d.slice(0, 7);
@@ -1639,31 +1639,30 @@ function calItems() {
   return list;
 }
 function calOn(list, ymd) { return list.filter(function (x) { return x.date <= ymd && (x.end || x.date) >= ymd; }); }
-function calGrid() {
-  var ym = S.calMonth, y = Number(ym.slice(0, 4)), mo = Number(ym.slice(5, 7));
-  var first = new Date(y, mo - 1, 1), days = new Date(y, mo, 0).getDate(), lead = first.getDay(), today = ymdToday(), all = calItems();
-  var cells = '';
-  for (var i = 0; i < lead; i++) cells += '<span class="cd blank"></span>';
-  for (var dd = 1; dd <= days; dd++) {
-    var ymd = ym + '-' + ('0' + dd).slice(-2), on = calOn(all, ymd), kinds = {};
-    on.forEach(function (x) { kinds[x.kind] = 1; });
-    var wd = (lead + dd - 1) % 7;
-    cells += '<button class="cd' + (ymd === today ? ' today' : '') + (ymd === S.calDay ? ' on' : '') + (wd === 0 ? ' sun' : wd === 6 ? ' sat' : '') + '" data-d="' + ymd + '" aria-label="' + mo + '월 ' + dd + '일' + (on.length ? ', 일정 ' + on.length + '개' : '') + '" aria-pressed="' + (ymd === S.calDay) + '">' +
-      '<span class="n">' + dd + '</span><span class="dots">' + ['event', 'notice', 'rent', 'room'].filter(function (k) { return kinds[k]; }).map(function (k) { return '<i class="k-' + k + '"></i>'; }).join('') + '</span></button>';
-  }
-  return '<div class="wk">' + ['일', '월', '화', '수', '목', '금', '토'].map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div><div class="cgrid">' + cells + '</div>';
-}
+function calGrid() { return calMonthGrid(S.calMonth, calItems(), S.calDay, ymdToday()); }
 function calRow(x) {
-  var tag = '<span class="chip ' + ({ event: 'g', notice: 'warn', rent: x.overdue ? 'bad' : 'warn', room: 'mute' }[x.kind]) + '">' + (x.kind === 'event' ? esc(x.category) : CAL_KIND[x.kind]) + '</span>';
+  var mine = x.kind !== 'event';
+  var tag = mine ? '<span class="chip mute">' + (x.kind === 'notice' ? '공지' : '나만 보여요') + '</span>' : '<span class="chip ' + catCls(x.category) + '">' + esc(x.category) + '</span>';
   var act = x.kind === 'notice' ? "openNotice('" + jsq(x.id) + "')" : x.kind === 'rent' ? 'openMineFromHome()' : x.kind === 'room' ? 'openRoomMineFromHome()' : '';
-  var inner = '<span class="qt"><b>' + esc(x.title) + '</b><small>' + esc(x.kind === 'notice' ? (x.closed ? '마감됨 · ' : '') + x.label + '까지' : x.label) + (x.desc ? ' · ' + esc(x.desc) : '') + '</small></span>' + tag;
-  return act ? '<button class="qbar cal-row k-' + x.kind + '" onclick="' + act + '"><span class="bar"></span>' + inner + '</button>'
-    : '<div class="qbar cal-row k-' + x.kind + '"><span class="bar"></span>' + inner + '</div>';
+  var sub = x.kind === 'notice' ? (x.closed ? '마감됨 · ' : '') + x.label + '까지' : x.kind === 'event' ? x.label : CAL_KIND[x.kind] + ' · ' + x.label;
+  var inner = '<span class="qt"><b>' + esc(x.title) + '</b><small>' + esc(sub) + (x.desc ? ' · ' + esc(x.desc) : '') + '</small></span>' + tag;
+  var cls = 'qbar cal-row ' + (mine ? 'mine' : catCls(x.category));
+  return act ? '<button class="' + cls + '" onclick="' + act + '"><span class="bar"></span>' + inner + '</button>'
+    : '<div class="' + cls + '"><span class="bar"></span>' + inner + '</div>';
+}
+function calPoster() {
+  var P = S.cal && S.cal.posters && S.cal.posters[S.calMonth], mo = Number(S.calMonth.slice(5, 7));
+  if (!P) return '';
+  return '<div class="cal-poster">' + (P.photos.length ? '<button class="qbar" onclick="S.viewPhotos=S.cal.posters[S.calMonth].photos;openPhotos(0)"><span class="qi">' + I.img + '</span>' +
+    '<span class="qt"><b>인스타에 올린 ' + mo + '월 캘린더 보기</b><small>학생회 \'이달의 캘린더\'와 같은 일정이에요</small></span><span class="qc" aria-hidden="true">›</span></button>' : '') +
+    (P.link ? '<a class="qbar" href="' + esc(P.link) + '" target="_blank" rel="noopener noreferrer"><span class="qi">' + I.ext + '</span><span class="qt"><b>인스타그램에서 보기</b><small>' + mo + '월 게시물</small></span><span class="qc" aria-hidden="true">›</span></a>' : '') + '</div>';
 }
 function calAgenda() {
   var all = calItems(), day = calOn(all, S.calDay), d = S.calDay;
   var title = Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8)) + '일 (' + '일월화수목금토'.charAt(new Date(d + 'T12:00:00').getDay()) + ')';
-  var html = '<div class="h2" style="margin-top:22px">' + title + (d === ymdToday() ? ' · 오늘' : '') + '</div>';
+  var sortK = function (x) { return (x.kind === 'event' ? '0' : '1') + x.date; };
+  day.sort(function (a, b) { return sortK(a).localeCompare(sortK(b)); });
+  var html = calPoster() + '<div class="h2" style="margin-top:22px">' + title + (d === ymdToday() ? ' · 오늘' : '') + '</div>';
   html += day.length ? '<div class="quick">' + day.map(calRow).join('') + '</div>' : '<div class="card empty">이날은 일정이 없어요</div>';
   var next = all.filter(function (x) { return x.date > d && !(x.kind === 'notice' && x.closed); }).sort(function (a, b) { return a.date.localeCompare(b.date); }).slice(0, 6);
   if (next.length) html += '<div class="h2" style="margin-top:26px">다가오는 일정</div><div class="quick">' + next.map(function (x) {
