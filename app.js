@@ -31,10 +31,16 @@ function saveLogin(token, user, keep) {
   } catch (e) { }
   store.set('user', user);
 }
+/* 서버가 새로 준 토큰으로 바꾼다(로그인 유지 기간 연장). 원래 저장하던 곳(이 기기·이 탭)을 그대로 쓴다 */
+function renewToken(token) {
+  S.token = token;
+  try { (localStorage.getItem('bth_token') ? localStorage : sessionStorage).setItem('bth_token', token); } catch (e) { }
+}
 function clearLogin() {
   S.token = ''; S.me = { studentId: '', name: '', phone: '', email: '', member: false };
   try { ['bth_token', 'bth_user', 'bth_home'].forEach(function (k) { localStorage.removeItem(k); }); sessionStorage.removeItem('bth_token'); } catch (e) { }
   S.home = null; S.cat = null; S.catAt = 0; S.roomMine = null; S.notices = null; S.ntAt = 0;
+  S.hist = null; S.prefs = null; S.cal = null; S.calAt = 0;
 }
 /* 서버 호출에 토큰을 붙이고, 로그인이 풀렸으면 로그인 화면으로 */
 var rawCall = call;
@@ -129,9 +135,9 @@ var VIEWS = {
   home: function () {
     var member = S.me.member;
     return '<div class="home-head">' + logoHw(444, 'home-logo') +
-      '<div class="home-sub">' + noticeFab() + '<span class="grow"></span>' + helpBtn() +
+      '<div class="home-sub">' + noticeFab() + '<span class="grow"></span>' + bellBtn() + helpBtn() +
       '<button class="me-chip" onclick="go(\'profile\')" aria-label="내 정보">' + esc(S.me.name) + '님 ' + I.chev + '</button></div></div>' +
-      '<div class="tiles' + (member ? '' : ' three') + '" id="tiles">' + homeTiles() + '</div>' +
+      '<div class="tiles' + (member ? '' : ' three') + '" id="tiles">' + homeTiles() + '</div>' + homeMore() +
       '<div id="ntBox">' + noticeStrip() + '</div>' +
       '<div id="myBox">' + myBox() + '</div>' + a2hsCard() +
       '<p class="foot" id="homeFoot">' + esc(ORG) + '</p>';
@@ -346,10 +352,19 @@ var VIEWS = {
       '<div class="kv"><span>대상</span><b>' + esc(n.target || '교육학과 학우') + '</b></div>' +
       (n.atLabel ? '<div class="kv"><span>올린 날</span><b>' + esc(n.atLabel) + (n.edited ? ' · 수정됨' : '') + '</b></div>' : '') + '</div>' +
       (n.closed ? '<div class="note" style="margin-top:14px"><b class="mk">!</b><div>마감된 공지예요. 궁금한 점은 학생회에 문의해 주세요.</div></div>' : '') +
-      '<div id="ntBody">' + body + '</div>' +
+      '<div id="ntBody">' + body + '</div>' + '<div id="ntPhotos">' + photoStrip(n.photos, '공지 사진') + '</div>' +
       (n.link ? bottom('<a class="btn primary" href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">' + (n.closed ? '안내 페이지 열기' : '신청·안내 페이지 열기') + ' ' + I.ext.replace('<svg', '<svg width="20" height="20"') + '</a>') : '');
   },
 
+  /* ───────── 이달의 캘린더 ───────── */
+  cal: function () {
+    if (!S.calMonth) { S.calDay = ymdToday(); S.calMonth = S.calDay.slice(0, 7); }
+    return topbar('이달의 캘린더') +
+      '<div class="cal-head"><button class="icon-btn" aria-label="이전 달" onclick="calMove(-1)">' + I.left + '</button><b id="calTitle" class="grow" aria-live="polite"></b>' +
+      '<button class="btn sm soft" onclick="openCal()">오늘</button><button class="icon-btn" aria-label="다음 달" onclick="calMove(1)">' + I.right + '</button></div>' +
+      '<div class="card calc"><div id="calGrid"></div>' + calLegend(true) + '</div>' +
+      '<div id="calAgenda"></div>';
+  },
   /* ───────── 혜택 ───────── */
   links: function () {
     return topbar('혜택') +
@@ -615,7 +630,9 @@ var AFTER = {
   },
   notice: function () {
     var id = S.ntId, n = findNotice(id);
+    if (n && seenNotices().indexOf(id) < 0 && /^N/.test(id)) call('noticeRead', { id: id }).catch(function () { }); // 관리자 화면의 '읽음 N명'
     if (n) markNoticeSeen(id);
+    S.viewPhotos = (n && n.photos) || [];
     if (n && n.content !== undefined) return;
     // 홈의 '놓치지 마세요'에서 바로 왔으면 제목·마감부터 보여 주고 내용은 뒤에서 받는다
     loadNotices(true).then(function () {
@@ -623,7 +640,25 @@ var AFTER = {
       var m = findNotice(id), b = $('#ntBody');
       if (!m || m.content === undefined || (m.link && !$('#app .bottom'))) { noGhost = true; return go('notice', false); }
       if (b) { b.innerHTML = m.content ? '<div class="nt-body">' + linkify(m.content) + '</div>' : ''; b.classList.add('pane-in'); }
+      S.viewPhotos = m.photos || []; var ph = $('#ntPhotos'); if (ph) ph.innerHTML = photoStrip(m.photos, '공지 사진');
     }).catch(function (e) { var b = $('#ntBody'); if (b) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
+  },
+  cal: function () {
+    paintCal();
+    loadCal().then(function () { if (stack[stack.length - 1] === 'cal') paintCal(); })
+      .catch(function (e) { var a = $('#calAgenda'); if (a) a.insertAdjacentHTML('afterbegin', '<div class="card" style="margin-top:14px">' + oops(e.message) + '</div>'); });
+    $('#calGrid').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-d]'); if (!b) return;
+      S.calDay = b.dataset.d; paintCal();
+    });
+    var sx = null, g = $('#calGrid');
+    g.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; }, { passive: true });
+    g.addEventListener('touchend', function (e) { if (sx == null) return; var dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 60) calMove(dx < 0 ? 1 : -1); sx = null; });
+  },
+  profile: function () {
+    call('history').then(function (h) { S.hist = h; paintHist(); }).catch(function (e) { var b = $('#histBox'); if (b) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
+    call('prefs').then(function (p) { S.prefs = p; var b = $('#prefBox'); if (b) b.innerHTML = prefsHtml(); }).catch(function (e) { var b = $('#prefBox'); if (b) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
+    if (S.profileTo) { var t = $('#' + S.profileTo + 'H'); S.profileTo = null; if (t) setTimeout(function () { t.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' }); }, 380); }
   },
   links: function () {
     (S.links ? Promise.resolve(S.links) : call('links')).then(function (g) {
@@ -648,6 +683,7 @@ function refreshHome() {
     S.home = h; S.homeAt = Date.now(); S.homeMut = start;
     if (S.cat && h.rentMine) S.cat.mine = h.rentMine;
     if (h.me) { S.me = h.me; store.set('user', h.me); }
+    if (h.token) renewToken(h.token);
     if (h.orgName && h.orgName !== ORG) { ORG = h.orgName; store.set('org', ORG); }
     var keep = Object.assign({}, h); store.set('home', keep);
     if (stack[stack.length - 1] !== 'home') return;
@@ -660,6 +696,7 @@ function refreshHome() {
     var box = $('#myBox'); if (box) { var html = myBox(); if (box.innerHTML !== html) { box.innerHTML = html; box.classList.add('pane-in'); } }
     var fab = $('#nfab'); if (fab) { var fh = noticeFab(); if (fab.outerHTML !== fh) fab.outerHTML = fh; }
     var nb = $('#ntBox'); if (nb) { var nh = noticeStrip(); if (nb.innerHTML !== nh) { nb.innerHTML = nh; nb.classList.add('pane-in'); } }
+    paintBell();
     var f = $('#homeFoot'); if (f) f.textContent = ORG;
   }).catch(function () { });
 }
@@ -1045,7 +1082,7 @@ function paintPhotos() {
 function addPhotos(input) {
   var files = Array.prototype.slice.call(input.files || []).slice(0, 3 - S.photos.length);
   if (!files.length) return;
-  Promise.all(files.map(shrinkPhoto)).then(function (urls) {
+  Promise.all(files.map(function (f) { return shrinkPhoto(f); })).then(function (urls) {
     S.photos = S.photos.concat(urls).slice(0, 3);
     if ((input.files || []).length > files.length) toast('사진은 3장까지 올릴 수 있어요');
     paintPhotos();
@@ -1118,14 +1155,16 @@ function findCode(btn) {
 function linksHtml(g) {
   return g.length ? g.map(function (grp) {
     return '<div class="h2">' + esc(grp.group) + '</div><div class="list">' + grp.items.map(function (l) {
-      return '<a class="lk" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer"><div class="grow"><div class="nm">' + esc(l.name) + '</div>' +
-        (l.desc ? '<div class="ds">' + esc(l.desc) + '</div>' : '') + '</div><span class="ext" aria-hidden="true">' + I.ext + '</span></a>';
+      var inner = '<div class="grow"><div class="nm">' + esc(l.name) + '</div>' + (l.desc ? '<div class="ds">' + esc(l.desc) + '</div>' : '') + '</div>';
+      if (l.photos && l.photos.length) return '<button class="lk" onclick="openLink(\'' + jsq(l.id) + '\')">' + inner +
+        '<span class="lk-pics">' + I.img + l.photos.length + '</span><span class="ext" aria-hidden="true">' + I.chev + '</span></button>';
+      return '<a class="lk" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + inner + '<span class="ext" aria-hidden="true">' + I.ext + '</span></a>';
     }).join('') + '</div>';
   }).join('') : '<div class="card empty">아직 등록된 링크가 없어요</div>';
 }
 
 /* ── 사용 설명서 (? 아이콘) ── */
-var HELP_OF = { login: 'account', signup: 'account', forgot: 'account', forgotSent: 'account', reset: 'account', resetDone: 'account', profile: 'account', home: 'start',
+var HELP_OF = { cal: 'start', login: 'account', signup: 'account', forgot: 'account', forgotSent: 'account', reset: 'account', resetDone: 'account', profile: 'account', home: 'start',
   rent: 'rent', pick: 'rent', rented: 'rent', mine: 'rent', returned: 'rent',
   room: 'room', roomForm: 'room', roomDone: 'room', roomMine: 'room', checkout: 'room', checkedOut: 'room',
   suggest: 'suggest', sgDone: 'suggest', sgMine: 'suggest', links: 'links', notices: 'notices', notice: 'notices' };
@@ -1139,7 +1178,8 @@ function helpSections() {
     { key: 'start', title: '바탕화면은 어떤 곳인가요?', html:
       '<p>교육학과 학우를 위한 한 화면이에요. 과방·강의실에 붙은 QR 하나로 다섯 가지를 할 수 있어요.</p>' +
       '<ul><li><b>공지</b> 학과 공지를 마감 순서로 한눈에 보기</li><li><b>물품대여</b> 전공서적·복지물품 빌리고 반납하기</li><li><b>강의실 예약</b> ' + esc(room) + ' 시간 단위 예약</li>' +
-      '<li><b>건의</b> 학생회에 건의하기(익명 가능)</li><li><b>혜택</b> 학교 시스템·대학생 혜택 바로가기</li></ul>' +
+      '<li><b>건의</b> 학생회에 건의하기(익명 가능)</li><li><b>혜택</b> 학교 시스템·대학생 혜택 바로가기(찾아가는 안내 사진 포함)</li></ul>' +
+      '<p>그 밖에 홈의 <b>종</b>(오늘 챙길 알림: 반납·예약·답변·곧 마감 공지·학과 일정), <b>이달의 캘린더</b>(인스타 \'이달의 캘린더\'와 같은 학과 일정 + 공지 마감·내 반납일·내 예약)가 있어요. 이 창 위의 <b>[자주 묻는 질문]</b> 탭도 함께 봐 주세요.</p>' +
       '<div class="tip">물품대여는 학생회비 납부자에게만 보여요. 납부했는데 안 보이면 학생회에 문의해 주세요.</div>' },
     { key: 'notices', title: '공지', html:
       '<ol><li>홈 왼쪽 위 <b>공지 동그라미</b>를 눌러요. 빨간 숫자는 아직 안 읽은 공지 수예요.</li>' +
@@ -1170,20 +1210,21 @@ function helpSections() {
     { key: 'account', title: '로그인·회원가입', html:
       '<ol><li><b>처음이면 회원가입</b>: 학번·이름·비밀번호(숫자 6자리)·학교 이메일·전화번호를 한 번만 적어요.</li>' +
       '<li><b>학교 이메일 인증</b>: @kookmin.ac.kr 주소를 적고 [인증번호 받기]를 누르면 6자리 숫자가 메일로 와요. 10분 안에 적어 주세요.</li>' +
-      '<li><b>다음부터는 학번과 비밀번호</b>만 넣으면 돼요.</li><li><b>로그인 상태 유지</b>를 켜 두면 로그아웃할 때까지 다시 묻지 않아요.</li></ol>' +
+      '<li><b>다음부터는 학번과 비밀번호</b>만 넣으면 돼요.</li><li><b>로그인 상태 유지</b>를 켜 두면 다시 묻지 않아요. 반년 넘게 앱을 열지 않으면 보안을 위해 다시 로그인해요.</li></ol>' +
       '<p><b>비밀번호를 잊었다면</b> 로그인 화면의 [비밀번호를 잊었어요] → 가입한 이메일로 온 버튼을 30분 안에 눌러 새로 정해요.</p>' +
-      '<p>연락처 수정과 로그아웃은 홈 오른쪽 위 <b>내 이름</b>을 눌러요. 이메일을 바꾸면 새 주소로 인증번호를 받아요.</p>' +
-      '<p><b>회원 탈퇴</b>나 <b>내가 가입하지 않았는데 이미 가입한 학번</b>이라고 나오면 학생회에 알려 주세요. 바로 처리해 드려요.</p>' }
+      '<p>홈 오른쪽 위 <b>내 이름</b>을 누르면 이용 기록(지난 대여·강의실), 알림 설정(반납·예약 전날 메일), 연락처 수정, 로그아웃이 있어요. 이메일을 바꾸면 새 주소로 인증번호를 받아요.</p>' +
+      '<p><b>회원 탈퇴</b>는 [내 정보] 맨 아래에서 바로 할 수 있어요(빌린 물품을 반납한 뒤). <b>내가 가입하지 않았는데 이미 가입한 학번</b>이라고 나오면 학생회에 알려 주세요.</p>' }
   ];
 }
 function pad(n) { return (n < 10 ? '0' : '') + n; }
 
 var VIEW_NAME = { home: '홈', rent: '물품대여', pick: '물품 고르기', rented: '대여 완료', mine: '반납 고르기', returned: '반납 완료',
   room: '강의실 예약', roomForm: '예약 정보 입력', roomDone: '예약 완료', roomMine: '내 예약', checkout: '퇴실 사진', checkedOut: '퇴실 완료',
-  suggest: '건의', sgDone: '건의 완료', sgMine: '내 건의', links: '혜택', notices: '공지 목록', notice: '공지 내용',
+  suggest: '건의', sgDone: '건의 완료', sgMine: '내 건의', links: '혜택', notices: '공지 목록', notice: '공지 내용', cal: '이달의 캘린더',
   intro: '인트로', login: '로그인', signup: '회원가입', forgot: '비밀번호 찾기', forgotSent: '재설정 메일 보냄', reset: '비밀번호 다시 정하기', resetDone: '비밀번호 변경 완료', profile: '내 정보' };
 setupHelp(helpSections, function () { return HELP_OF[stack[stack.length - 1]] || 'start'; },
-  function () { var v = stack[stack.length - 1]; return (VIEW_NAME[v] || v || '홈') + (v === 'room' && S.day ? ' (' + S.day + ')' : ''); });
+  function () { var v = stack[stack.length - 1]; return (VIEW_NAME[v] || v || '홈') + (v === 'room' && S.day ? ' (' + S.day + ')' : ''); },
+  { render: renderHelpFaq });
 
 /* ───────── 로그인 · 회원가입 · 비밀번호 재설정 · 내 정보 ───────── */
 function numField(id, label, max, ph, extra) {
@@ -1221,7 +1262,7 @@ Object.assign(VIEWS, {
       '<details class="consent-more"><summary>자세히 보기</summary><table>' +
       '<tr><th>수집 항목</th><td>학번, 이름, 이메일, 전화번호, 비밀번호(암호화해 저장)</td></tr>' +
       '<tr><th>이용 목적</th><td>본인 확인과 로그인, 학생회비 납부 여부 확인, 물품대여·강의실 예약 관리, 반납·예약·건의 안내 메일, 비밀번호 재설정</td></tr>' +
-      '<tr><th>보관 기간</th><td>탈퇴를 요청하거나 졸업할 때까지. 회원 탈퇴는 학생회에 요청하면 바로 처리해요</td></tr>' +
+      '<tr><th>보관 기간</th><td>탈퇴하거나 졸업할 때까지. 탈퇴는 [내 정보]에서 바로 할 수 있어요. 대여·예약 기록은 물품 관리를 위해 남고, 일주일마다 만드는 시트 백업에는 최대 8주 동안 남아요</td></tr>' +
       '<tr><th>보관 곳</th><td>교육학과 학생회 \'바탕\' 공용 구글 계정의 시트(학생회 임원만 열람)</td></tr>' +
       '</table></details></div>' +
       bottom('<button class="btn primary" id="signupBtn" onclick="doSignup(this)">가입하기</button>');
@@ -1255,14 +1296,39 @@ Object.assign(VIEWS, {
     var m = S.me;
     return topbar('내 정보') +
       hero(esc(m.name) + '님', esc(m.studentId) + ' · ' + (m.member ? '학생회비 납부자' : '학생회비 미납부'), m.member ? 'hello' : 'default') +
+      '<div class="h2" id="histH">이용 기록</div><div id="histBox">' + historyHtml() + '</div>' +
+      '<button class="qbar" style="margin-top:10px" onclick="go(\'sgMine\')"><span class="qi">' + I.chat + '</span><span class="qt"><b>내 건의</b><small>보낸 건의와 학생회 답변</small></span><span class="qc" aria-hidden="true">›</span></button>' +
+      '<div class="h2" id="prefsH" style="margin-top:28px">알림 설정</div><div id="prefBox">' + prefsHtml() + '</div>' +
+      '<div class="h2" style="margin-top:28px">연락처</div>' +
       mailField('p_email', '이메일 · 바꾸면 새 주소로 인증번호를 받아요', m.email, 'change') +
       '<label class="field"><span>전화번호</span><input id="p_phone" inputmode="tel" value="' + esc(m.phone) + '"></label>' +
       '<button class="btn soft" onclick="saveProfile(this)">연락처 저장</button>' +
       '<div class="row" style="margin-top:12px"><button class="btn line" onclick="pwByMail(this)">비밀번호 바꾸기</button><button class="btn line" onclick="logout()">로그아웃</button></div>' +
-      '<p class="foot">학번·이름을 바꾸려면 학생회에 문의해 주세요</p>';
+      '<p class="foot">학번·이름을 바꾸려면 학생회에 문의해 주세요</p>' +
+      '<p class="foot" style="margin-top:4px"><button class="linkish" onclick="openWithdraw()">회원 탈퇴</button></p>';
   }
 });
 
+/* 회원 탈퇴: 비밀번호를 한 번 더 받는다 */
+function openWithdraw() {
+  var m = document.createElement('div'); m.className = 'overlay';
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="wdT"><b id="wdT" style="font-size:19px;display:block">바탕화면에서 탈퇴할까요?</b>' +
+    '<p class="lead" style="margin:8px 0 0">회원 정보(이름·이메일·전화번호·비밀번호)가 바로 지워져요. 다시 쓰려면 새로 가입해야 해요. 빌린 물품이 있으면 반납한 뒤에 탈퇴할 수 있어요.</p>' +
+    '<label class="field" style="margin-top:14px"><span>비밀번호 6자리</span><input id="wd_pw" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" oninput="digitsOnly(this,6)"></label>' +
+    '<div class="row" style="margin-top:16px"><button class="btn soft" onclick="closeOverlay(this.closest(\'.overlay\'))">그만두기</button><button class="btn danger" onclick="doWithdraw(this)">탈퇴하기</button></div></div>';
+  m.onclick = function (e) { if (e.target === m) closeOverlay(m); };
+  openOverlay(m);
+}
+function doWithdraw(btn) {
+  var pw = $('#wd_pw').value;
+  if (pw.length !== 6) { toast('비밀번호 6자리를 적어 주세요'); return $('#wd_pw').focus(); }
+  busy(btn, true);
+  call('withdraw', { password: pw }).then(function () {
+    closeTopOverlay();
+    try { ['bth_codes', 'bth_seenAns', 'bth_ntSeen', 'bth_lastSid'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
+    clearLogin(); stack = []; go('login'); toast('탈퇴했어요. 그동안 고마웠어요');
+  }).catch(function (e) { busy(btn, false); toast(e.message); });
+}
 function arrive(msg) {
   stack = []; go('home');
   document.body.classList.add('arrive'); setTimeout(function () { document.body.classList.remove('arrive'); }, 900);
@@ -1460,9 +1526,259 @@ function boot() {
   readResetHash(function (t) {
     if (t) { S.resetTok = t; stack = []; return go('reset'); }
     if (!S.token) return window.startIntro && startIntro() ? null : go('login');
+    var jump = /^#go-(notices|cal|room|rent)$/.exec(location.hash || '');
+    if (jump && S.me && S.me.studentId) { clearHash(); stack = ['home']; if (jump[1] === 'cal') return openCal(); return go(jump[1]); } // 앱 아이콘 길게 누르기 메뉴
     if (S.me && S.me.studentId) return go('home'); // AFTER.home이 뒤에서 새 정보를 받는다
     $('#app').innerHTML = '<div class="done" style="padding-top:120px">' + taang('loading', 150) + '</div>';
     refreshHome().then(function () { if (S.token) go('home'); });
   });
 }
+
+/* ═════════════════════════ V9: 알림함 · 달력 · 내 정보(기록·알림 설정) · 자주 묻는 질문 · 사진 보기 ═════════════════════════ */
+
+/* ── 알림함(종): 홈 정보로 화면에서 만든다. 서버에 따로 저장하지 않는다. 연 뒤에는 이 휴대폰에서 '본 것'으로 친다 ── */
+function alerts() {
+  var h = S.home || {}, out = [], seen = seenNotices();
+  ((S.me.member && h.rentMine) || []).forEach(function (r) {
+    if (r.status !== '대여중') return;
+    if (r.overdue) out.push({ k: 'r-late-' + r.rid, tone: 'bad', icon: I.box, t: r.itemName + ' 반납 기한이 지났어요', s: r.daysLate + '일 지남 · 제자리에 돌려놓고 [반납하기]를 눌러 주세요', go: 'openMineFromHome()' });
+    else if (r.dueRel === '오늘' || r.dueRel === '내일') out.push({ k: 'r-due-' + r.rid + '-' + r.dueRel, tone: 'warn', icon: I.box, t: r.itemName + ' ' + r.dueRel + '까지 반납', s: r.due + ' 23:59까지', go: 'openMineFromHome()' });
+  });
+  (h.roomMine || []).forEach(function (r) {
+    if (r.status !== '예약확정') return;
+    if (r.canCheckout) out.push({ k: 'm-out-' + r.rid, tone: 'warn', icon: I.cam, t: '강의실 퇴실 사진을 올려 주세요', s: r.dateLabel + ' ' + r.time, go: 'openRoomMineFromHome()' });
+    else if (r.date === ymdToday() || r.date === ymdToday(1)) out.push({ k: 'm-soon-' + r.rid, tone: '', icon: I.door, t: (r.date === ymdToday() ? '오늘' : '내일') + ' 강의실 예약', s: r.dateLabel + ' ' + r.time, go: 'openRoomMineFromHome()' });
+  });
+  newAnswers().forEach(function (c) { out.push({ k: 'a-' + c, tone: 'g', icon: I.chat, t: '건의에 답변이 왔어요', s: '접수번호 ' + c, go: "go('sgMine')" }); });
+  noticeBrief().filter(function (n) { return seen.indexOf(n.id) < 0 && (n.important || isSoon(n)); }).slice(0, 5).forEach(function (n) {
+    out.push({ k: 'n-' + n.id, tone: isSoon(n) && n.daysLeft <= 0 ? 'bad' : '', icon: I.horn, t: n.title, s: (n.important ? '중요 공지' : '곧 마감') + (n.deadline ? ' · ' + dueText(n) + '까지' : ''), go: "openNotice('" + jsq(n.id) + "')" });
+  });
+  (h.events || []).forEach(function (e) {
+    var when = e.date <= ymdToday() ? '오늘' : e.date === ymdToday(1) ? '내일' : '모레';
+    out.push({ k: 'e-' + e.id + '-' + when, tone: '', icon: I.cal, t: when + ' · ' + e.title, s: e.category + ' · ' + e.label, go: "openCal('" + jsq(e.date) + "')" });
+  });
+  return out;
+}
+function ymdToday(add) { var d = new Date(); d.setDate(d.getDate() + (add || 0)); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function unseenAlerts() { var seen = store.get('alSeen') || []; return alerts().filter(function (a) { return seen.indexOf(a.k) < 0; }); }
+function bellBtn() {
+  var n = unseenAlerts().length;
+  return '<button class="icon-btn bell' + (n ? ' new' : '') + '" id="bellBtn" onclick="openAlerts()" aria-label="알림' + (n ? ' ' + n + '개' : '') + '">' + I.bell + (n ? '<i>' + (n > 9 ? '9+' : n) + '</i>' : '') + '</button>';
+}
+function openAlerts() {
+  var list = alerts(), seen = store.get('alSeen') || [];
+  var m = document.createElement('div'); m.className = 'overlay sheet-up';
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alT"><div class="row"><b id="alT" class="grow" style="font-size:19px">알림</b>' +
+    '<button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
+    (list.length ? '<div class="quick al-list">' + list.map(function (a) {
+      return '<button class="qbar' + (a.tone ? ' ' + a.tone : '') + (seen.indexOf(a.k) < 0 ? ' unread' : '') + '" data-go="' + esc(a.go) + '"><span class="qi">' + a.icon + '</span>' +
+        '<span class="qt"><b>' + esc(a.t) + '</b><small>' + esc(a.s) + '</small></span><span class="qc" aria-hidden="true">›</span></button>';
+    }).join('') + '</div>'
+      : '<div class="done" style="padding:18px 0 6px">' + taang('thanks', 120) + '<p class="lead" style="margin-top:10px">지금 챙길 알림이 없어요</p></div>') +
+    '<p class="foot" style="margin-top:14px">반납·예약 하루 전에는 메일로도 알려 드려요. <button class="linkish" style="display:inline" data-prefs>알림 설정</button></p></div>';
+  m.onclick = function (e) {
+    if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
+    if (e.target.closest('[data-prefs]')) { closeOverlay(m); S.profileTo = 'prefs'; return go('profile'); }
+    var b = e.target.closest('[data-go]'); if (!b) return;
+    closeOverlay(m); (new Function(b.getAttribute('data-go')))();
+  };
+  openOverlay(m, function () { store.set('alSeen', list.map(function (a) { return a.k; }).concat(seen).slice(0, 200)); paintBell(); });
+}
+function paintBell() { var b = $('#bellBtn'); if (b) b.outerHTML = bellBtn(); }
+
+/* ── 홈의 작은 바로 가기: 이달의 캘린더 (자주 묻는 질문은 '?' 안의 탭) ── */
+function homeMore() {
+  return '<div class="more-row one"><button class="more-btn" onclick="openCal()">' + I.cal + '<span>이달의 캘린더</span></button></div>';
+}
+
+/* ── 이달의 캘린더: 인스타그램 '이달의 캘린더'와 같은 학과 일정(색 막대) + 앱에서만 보이는 것(공지 마감·내 반납일·내 예약, 회색 점) ── */
+var CAL_KIND = { notice: '공지 마감', rent: '내 반납일', room: '내 예약' };
+function openCal(day) {
+  var d = day || ymdToday();
+  S.calDay = d; S.calMonth = d.slice(0, 7);
+  go('cal');
+}
+function calItems() {
+  var h = S.home || {}, list = [];
+  ((S.cal && S.cal.events) || []).forEach(function (e) { list.push(Object.assign({}, e)); });
+  ((S.me.member && h.rentMine) || []).forEach(function (r) {
+    if (r.dueYmd && r.status === '대여중') list.push({ kind: 'rent', date: r.dueYmd, end: r.dueYmd, title: r.itemName + ' 반납', label: r.due + ' 23:59까지', overdue: r.overdue });
+  });
+  (h.roomMine || []).forEach(function (r) {
+    if (r.status === '예약확정') list.push({ kind: 'room', date: r.date, end: r.date, title: (h.roomName || '강의실') + ' ' + r.time, label: r.dateLabel + ' ' + r.time });
+  });
+  return list;
+}
+function calOn(list, ymd) { return list.filter(function (x) { return x.date <= ymd && (x.end || x.date) >= ymd; }); }
+function calGrid() { return calMonthGrid(S.calMonth, calItems(), S.calDay, ymdToday()); }
+function calRow(x) {
+  var mine = x.kind !== 'event';
+  var tag = mine ? '<span class="chip mute">' + (x.kind === 'notice' ? '공지' : '나만 보여요') + '</span>' : '<span class="chip ' + catCls(x.category) + '">' + esc(x.category) + '</span>';
+  var act = x.kind === 'notice' ? "openNotice('" + jsq(x.id) + "')" : x.kind === 'rent' ? 'openMineFromHome()' : x.kind === 'room' ? 'openRoomMineFromHome()' : '';
+  var sub = x.kind === 'notice' ? (x.closed ? '마감됨 · ' : '') + x.label + '까지' : x.kind === 'event' ? x.label : CAL_KIND[x.kind] + ' · ' + x.label;
+  var inner = '<span class="qt"><b>' + esc(x.title) + '</b><small>' + esc(sub) + (x.desc ? ' · ' + esc(x.desc) : '') + '</small></span>' + tag;
+  var cls = 'qbar cal-row ' + (mine ? 'mine' : catCls(x.category));
+  return act ? '<button class="' + cls + '" onclick="' + act + '"><span class="bar"></span>' + inner + '</button>'
+    : '<div class="' + cls + '"><span class="bar"></span>' + inner + '</div>';
+}
+function calPoster() {
+  var P = S.cal && S.cal.posters && S.cal.posters[S.calMonth], mo = Number(S.calMonth.slice(5, 7));
+  if (!P) return '';
+  return '<div class="cal-poster">' + (P.photos.length ? '<button class="qbar" onclick="S.viewPhotos=S.cal.posters[S.calMonth].photos;openPhotos(0)"><span class="qi">' + I.img + '</span>' +
+    '<span class="qt"><b>' + mo + '월 캘린더 사진으로 보기</b><small>학생회 인스타 \'이달의 캘린더\'와 같은 일정이에요</small></span><span class="qc" aria-hidden="true">›</span></button>' : '') +
+    (P.link ? '<a class="qbar" href="' + esc(P.link) + '" target="_blank" rel="noopener noreferrer"><span class="qi">' + I.ext + '</span><span class="qt"><b>인스타그램에서 보기</b><small>' + mo + '월 게시물</small></span><span class="qc" aria-hidden="true">›</span></a>' : '') + '</div>';
+}
+function calAgenda() {
+  var all = calItems(), day = calOn(all, S.calDay), d = S.calDay;
+  var title = Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8)) + '일 (' + '일월화수목금토'.charAt(new Date(d + 'T12:00:00').getDay()) + ')';
+  var sortK = function (x) { return (x.kind === 'event' ? '0' : '1') + x.date; };
+  day.sort(function (a, b) { return sortK(a).localeCompare(sortK(b)); });
+  var html = calPoster() + '<div class="h2" style="margin-top:22px">' + title + (d === ymdToday() ? ' · 오늘' : '') + '</div>';
+  html += day.length ? '<div class="quick">' + day.map(calRow).join('') + '</div>' : '<div class="card empty">이날은 일정이 없어요</div>';
+  var next = all.filter(function (x) { return x.date > d && !(x.kind === 'notice' && x.closed); }).sort(function (a, b) { return a.date.localeCompare(b.date); }).slice(0, 6);
+  if (next.length) html += '<div class="h2" style="margin-top:26px">다가오는 일정</div><div class="quick">' + next.map(function (x) {
+    var y = Object.assign({}, x); y.label = Number(x.date.slice(5, 7)) + '/' + Number(x.date.slice(8)) + ' · ' + x.label; return calRow(y);
+  }).join('') + '</div>';
+  return html;
+}
+function paintCal() {
+  var ym = S.calMonth, g = $('#calGrid'), a = $('#calAgenda'), t = $('#calTitle');
+  if (t) t.textContent = Number(ym.slice(0, 4)) + '년 ' + Number(ym.slice(5, 7)) + '월';
+  if (g) g.innerHTML = calGrid();
+  if (a) a.innerHTML = calAgenda();
+}
+function calMove(step) {
+  var y = Number(S.calMonth.slice(0, 4)), m = Number(S.calMonth.slice(5, 7)) + step;
+  if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+  S.calMonth = y + '-' + ('0' + m).slice(-2);
+  var today = ymdToday();
+  S.calDay = today.slice(0, 7) === S.calMonth ? today : S.calMonth + '-01';
+  paintCal();
+  var g = $('#calGrid'); if (g && !reduceMotion()) { g.classList.remove('slide-l', 'slide-r'); void g.offsetWidth; g.classList.add(step > 0 ? 'slide-l' : 'slide-r'); }
+}
+function loadCal(force) {
+  if (S.cal && !force && Date.now() - S.calAt < 120000) return Promise.resolve(S.cal);
+  return once('cal', function () { return call('calendar'); }).then(function (r) { S.cal = r; S.calAt = Date.now(); return r; });
+}
+
+/* ── 자주 묻는 질문 ── */
+function faqHtml() {
+  var F = S.faq; if (!F) return skel(4);
+  var q = (S.faqQ || '').trim().toLowerCase();
+  var list = F.items.filter(function (x) { return !q || (x.q + ' ' + x.a + ' ' + x.category).toLowerCase().indexOf(q) >= 0; });
+  var groups = [], idx = {};
+  list.forEach(function (x) { if (!(x.category in idx)) { idx[x.category] = groups.length; groups.push({ c: x.category, items: [] }); } groups[idx[x.category]].items.push(x); });
+  var html = groups.length ? groups.map(function (g) {
+    return '<div class="h2">' + esc(g.c) + '</div><div class="faq">' + g.items.map(function (x) {
+      return '<details' + (q ? ' open' : '') + '><summary><span class="qmark" aria-hidden="true">Q</span><span class="grow">' + esc(x.q) + '</span><span class="qc" aria-hidden="true">›</span></summary><div class="ans">' + linkify(x.a) + '</div></details>';
+    }).join('') + '</div>';
+  }).join('') : '<div class="card" style="margin-top:14px">' + oops('"' + S.faqQ.trim() + '"에 맞는 질문이 없어요', 'thinking') + '</div>';
+  var contact = F.contact ? (/^https?:\/\//.test(F.contact) ? '<a class="btn soft" href="' + esc(F.contact) + '" target="_blank" rel="noopener noreferrer">학생회에 문의하기 ' + I.ext.replace('<svg', '<svg width="18" height="18"') + '</a>' : '<p class="lead" style="margin:6px 0 0">' + esc(F.contact) + '</p>') : '';
+  return html + '<div class="card faq-contact"><b>찾는 답이 없나요?</b><p class="lead" style="margin:6px 0 10px">건의함에 남기거나 학생회에 물어봐 주세요.' + (F.place ? ' 물품 보관 장소: ' + esc(F.place) : '') + '</p>' +
+    '<div class="row" style="gap:8px"><button class="btn line" onclick="closeTopOverlay();if(S.token)go(\'suggest\')">건의하기</button>' + contact + '</div></div>';
+}
+
+/* 설명서('?') 안의 [자주 묻는 질문] 탭 */
+function renderHelpFaq(box) {
+  box.innerHTML = '<label class="search" style="margin:12px 0 0">' + I.search + '<input id="faq_q" type="search" placeholder="예: 반납, 비밀번호, 강의실" autocomplete="off" aria-label="질문 찾기" value="' + esc(S.faqQ || '') + '"></label><div id="faqBox">' + faqHtml() + '</div>';
+  var q = box.querySelector('#faq_q'), paint = function () { var b = box.querySelector('#faqBox'); if (b) b.innerHTML = faqHtml(); };
+  q.addEventListener('input', function () { S.faqQ = q.value; paint(); });
+  if (S.faq && Date.now() - S.faqAt < 600000) return;
+  call('faq').then(function (r) { S.faq = r; S.faqAt = Date.now(); paint(); })
+    .catch(function (e) { var b = box.querySelector('#faqBox'); if (b && !S.faq) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
+}
+/* ── 사진: 묶음 보기(가로로 넘김) · 크게 보기 ── */
+function photoStrip(photos, label) {
+  if (!photos || !photos.length) return '';
+  return '<div class="pstrip" role="list" aria-label="' + esc(label || '사진') + '">' + photos.map(function (p, i) {
+    return '<button class="pthumb" role="listitem" onclick="openPhotos(' + i + ')" aria-label="사진 ' + (i + 1) + ' 크게 보기"><img src="' + esc(p.thumb) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>';
+  }).join('') + '</div>';
+}
+var VIEWER = null;
+function openPhotos(i, photos) {
+  photos = photos || S.viewPhotos || [];
+  if (!photos.length) return;
+  var at = Math.max(0, Math.min(i || 0, photos.length - 1));
+  var m = document.createElement('div'); m.className = 'overlay viewer';
+  var paint = function () {
+    m.innerHTML = '<div class="vw" role="dialog" aria-modal="true" aria-label="사진 ' + (at + 1) + ' / ' + photos.length + '">' +
+      '<div class="vw-top"><span>' + (at + 1) + ' / ' + photos.length + '</span><span class="grow"></span>' +
+      '<a class="icon-btn" href="' + esc(photos[at].view) + '" target="_blank" rel="noopener noreferrer" aria-label="원본 열기">' + I.ext + '</a>' +
+      '<button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
+      '<div class="vw-img"><img src="' + esc(photos[at].thumb) + '" alt="사진 ' + (at + 1) + '" referrerpolicy="no-referrer"></div>' +
+      (photos.length > 1 ? '<button class="vw-nav prev" aria-label="이전 사진" data-step="-1"' + (at ? '' : ' disabled') + '>' + I.left + '</button>' +
+        '<button class="vw-nav next" aria-label="다음 사진" data-step="1"' + (at < photos.length - 1 ? '' : ' disabled') + '>' + I.right + '</button>' : '') + '</div>';
+  };
+  paint();
+  var step = function (s) { var n = at + s; if (n < 0 || n >= photos.length) return; at = n; paint(); };
+  m.onclick = function (e) {
+    if (e.target.closest('[data-x]') || e.target.classList.contains('vw-img')) return closeOverlay(m);
+    var b = e.target.closest('[data-step]'); if (b) step(Number(b.dataset.step));
+  };
+  var sx = null;
+  m.addEventListener('touchstart', function (e) { sx = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  m.addEventListener('touchend', function (e) { if (sx == null) return; var dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1); sx = null; });
+  var key = function (e) { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); };
+  document.addEventListener('keydown', key);
+  openOverlay(m, function () { document.removeEventListener('keydown', key); });
+}
+
+/* ── 혜택: 사진이 있으면 안내 사진 창, 없으면 바로 링크 ── */
+function findLink(id) {
+  var hit = null; (S.links || []).forEach(function (g) { g.items.forEach(function (l) { if (l.id === id) hit = l; }); }); return hit;
+}
+function openLink(id) {
+  var l = findLink(id); if (!l) return;
+  S.viewPhotos = l.photos || [];
+  var m = document.createElement('div'); m.className = 'overlay sheet-up';
+  m.innerHTML = '<div class="sheet lk-sheet" role="dialog" aria-modal="true" aria-labelledby="lkT"><div class="row"><b id="lkT" class="grow" style="font-size:19px">' + esc(l.name) + '</b>' +
+    '<button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
+    (l.desc ? '<p class="lead" style="margin:6px 0 0">' + esc(l.desc) + '</p>' : '') +
+    '<div class="lk-photos">' + S.viewPhotos.map(function (p, i) {
+      return '<button class="lk-ph" data-i="' + i + '" aria-label="안내 사진 ' + (i + 1) + ' 크게 보기"><img src="' + esc(p.thumb) + '" alt="안내 사진 ' + (i + 1) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>';
+    }).join('') + '</div>' +
+    (l.url ? '<a class="btn primary" style="margin-top:14px" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">바로 가기 ' + I.ext.replace('<svg', '<svg width="20" height="20"') + '</a>' +
+      '<p class="foot" style="margin-top:8px">학교 사이트는 로그인 상태에 따라 첫 화면으로 열릴 수 있어요. 그럴 땐 위 사진 순서대로 찾아가 주세요.</p>' : '') + '</div>';
+  m.onclick = function (e) {
+    if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
+    var b = e.target.closest('[data-i]'); if (b) openPhotos(Number(b.dataset.i));
+  };
+  openOverlay(m);
+}
+
+/* ── 내 정보: 이용 기록 · 알림 설정 ── */
+function historyHtml() {
+  var H = S.hist; if (!H) return skel(2);
+  var tab = S.histTab === 'rooms' ? 'rooms' : 'rentals', more = S.histMore;
+  var su = H.summary;
+  var head = '<div class="hist-sum"><div><b>' + su.rentTerm + '</b><small>이번 학기 대여</small></div><div><b>' + su.roomHours + '<span>시간</span></b><small>강의실 사용</small></div><div><b>' + su.lateTerm + '</b><small>이번 학기 연체</small></div></div>' +
+    '<div class="seg sm" role="tablist"><button role="tab" aria-selected="' + (tab === 'rentals') + '" class="' + (tab === 'rentals' ? 'on' : '') + '" onclick="histTab(\'rentals\')">물품 ' + H.rentals.length + '</button>' +
+    '<button role="tab" aria-selected="' + (tab === 'rooms') + '" class="' + (tab === 'rooms' ? 'on' : '') + '" onclick="histTab(\'rooms\')">강의실 ' + H.rooms.length + '</button></div>';
+  var list = H[tab], shown = more ? list : list.slice(0, 5);
+  var rows = shown.map(function (r) {
+    if (tab === 'rentals') return '<div class="hrow"><div class="grow"><b>' + esc(r.itemName) + '</b><small>' + esc(r.rentedAt) + ' 빌림' + (r.returnedAt ? ' · ' + esc(r.returnedAt) + ' 반납' : ' · 기한 ' + esc(r.due)) + '</small></div>' +
+      '<span class="chip ' + (r.late ? 'bad' : r.status === '반납완료' ? 'ok' : r.status === '분실' ? 'bad' : 'warn') + '">' + (r.late && r.status === '반납완료' ? '늦게 반납' : r.late ? '연체' : esc(r.status)) + '</span></div>';
+    return '<div class="hrow"><div class="grow"><b>' + esc(r.dateLabel) + ' ' + esc(r.time) + '</b><small>' + esc(r.purpose || '') + '</small></div>' +
+      '<span class="chip ' + (r.status === '확인완료' ? 'ok' : r.status === '취소' ? 'mute' : r.status === '원상복구 안 됨' ? 'bad' : 'warn') + '">' + esc(r.statusLabel) + '</span></div>';
+  }).join('');
+  return head + (list.length ? '<div class="card hist">' + rows + '</div>' + (list.length > 5 && !more ? '<button class="btn line sm" style="margin-top:8px" onclick="S.histMore=true;paintHist()">' + (list.length - 5) + '개 더 보기</button>' : '')
+    : '<div class="card empty">' + (tab === 'rentals' ? '아직 빌린 물품이 없어요' : '아직 강의실을 예약한 적이 없어요') + '</div>');
+}
+function histTab(t) { S.histTab = t; S.histMore = false; paintHist(); }
+function paintHist() { var b = $('#histBox'); if (b) b.innerHTML = historyHtml(); }
+var PREF_TEXT = { rent: ['반납 알림', '반납 기한 하루 전(당일 반납은 그날 아침) 메일'], room: ['강의실 예약 알림', '예약 전날 아침 메일'] };
+function prefsHtml() {
+  var P = S.prefs; if (!P) return skel(1);
+  return '<div class="card prefs">' + Object.keys(PREF_TEXT).map(function (k) {
+    return '<button class="pref" role="switch" aria-checked="' + !!P[k] + '" onclick="togglePref(\'' + k + '\',this)"><span class="grow"><b>' + PREF_TEXT[k][0] + '</b><small>' + PREF_TEXT[k][1] + '</small></span><span class="sw' + (P[k] ? ' on' : '') + '" aria-hidden="true"><i></i></span></button>';
+  }).join('') + '</div>';
+}
+function togglePref(k, btn) {
+  if (!S.prefs || btn.disabled) return;
+  var next = !S.prefs[k], set = {}; set[k] = next;
+  S.prefs[k] = next; btn.setAttribute('aria-checked', next); btn.querySelector('.sw').classList.toggle('on', next); btn.disabled = true;
+  call('prefs', { set: set }).then(function (p) { S.prefs = p; btn.disabled = false; toast(PREF_TEXT[k][0] + (next ? '을 켰어요' : '을 껐어요')); })
+    .catch(function (e) { S.prefs[k] = !next; btn.disabled = false; btn.setAttribute('aria-checked', !next); btn.querySelector('.sw').classList.toggle('on', !next); toast(e.message); });
+}
+
 boot();

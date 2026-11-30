@@ -71,3 +71,57 @@
 .sg-acts .btn.sm{flex:none}
 .rc.leaving,.sg.leaving{overflow:hidden;opacity:0;margin-top:0;padding-top:0;padding-bottom:0;transition:height .24s ease,opacity .18s ease,margin .24s ease,padding .24s ease}
 a.icon-btn{color:var(--ink)}
+/* V9: 구역이 많아져 구역 버튼은 옆으로 밀어 본다 */
+.app.wide > .seg{overflow-x:auto;scrollbar-width:none}
+.app.wide > .seg::-webkit-scrollbar{display:none}
+.app.wide > .seg button{flex:1 0 auto;padding:0 12px;white-space:nowrap}
+.rc.dim{opacity:.62}
+/* 사진 고르기 */
+.pp{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.pp.mini{grid-template-columns:repeat(4,1fr);margin-top:10px}
+.pp-i{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--card2)}
+.pp-i img{width:100%;height:100%;object-fit:cover;display:block}
+.pp-i.new{box-shadow:inset 0 0 0 2px var(--green)}
+.pp-i .x{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:14px;background:rgba(22,38,39,.6);color:#fff;display:grid;place-items:center}
+.pp-i .x svg{width:16px;height:16px}
+.pp-add{aspect-ratio:1;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--card2);box-shadow:inset 0 0 0 1.5px var(--line);color:var(--sub);font-size:12px;font-weight:600;cursor:pointer;text-align:center}
+.pp-add svg{width:22px;height:22px;color:var(--green-deep)}
+/* 통계 */
+.stat-card{margin-top:10px;padding:16px}
+.stat-card>b{display:block;font-size:14px;margin-bottom:10px}
+.stats .stat small+b+small{margin-top:2px;font-size:12px;font-weight:600}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar-row{display:grid;grid-template-columns:minmax(0,38%) 1fr 34px;align-items:center;gap:8px;font-size:13px}
+.bar-row .bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub)}
+.bar-row .bt{height:10px;border-radius:5px;background:var(--card2);overflow:hidden}
+.bar-row .bt i{display:block;height:100%;border-radius:5px;background:var(--green)}
+.bar-row b{text-align:right;font-variant-numeric:tabular-nums}
+/* 이달의 캘린더(관리자) */
+.cat-pick button i{display:inline-block;width:9px;height:9px;border-radius:5px;background:var(--cc);margin-right:5px;vertical-align:0}
+.cat-pick button.on{background:var(--cs);color:var(--ct);box-shadow:inset 0 0 0 1.5px var(--cc)}
+.eb-list{display:flex;flex-direction:column;gap:6px;margin-top:4px;max-height:40vh;overflow:auto}
+.eb{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--card2)}
+.eb div{min-width:0;display:flex;flex-direction:column}
+.eb b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eb small{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.eb.bad{background:var(--bad-soft)}
+.eb.bad>b{color:var(--bad);width:20px;text-align:center}
+.eb.bad span{font-size:13px;font-weight:600;color:var(--bad)}
+.poster-rc .pp.mini{grid-template-columns:repeat(4,64px)}
+#admCal .cd{cursor:pointer}
+/* V9: 위쪽 구역 5개 + 묶인 구역 안의 작은 탭 · 오늘 할 일 */
+.subsec{display:flex;gap:6px;margin:12px 0 0;overflow-x:auto;scrollbar-width:none}
+.subsec::-webkit-scrollbar{display:none}
+.subsec button{flex:none;height:36px;padding:0 14px;border-radius:18px;font-size:14.5px;font-weight:600;color:var(--sub);background:var(--card);box-shadow:inset 0 0 0 1px var(--line);display:inline-flex;align-items:center;gap:4px}
+.subsec button.on{background:var(--ink);color:#fff;box-shadow:none}
+.today-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.today-chips .chip{height:30px;padding:0 12px;font-size:13px;text-decoration:none}
+.today-h{display:flex;align-items:center;gap:8px;margin:24px 4px 2px;scroll-margin-top:12px}
+.today-h b{font-size:16px}
+.today-h small{font-size:12.5px;color:var(--sub);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.today-done{padding:34px 0 10px}
+/* 위쪽 구역 5개는 한 줄에 다 보이게(폰 폭에서도 밀어 보지 않아도 되게) */
+.app.wide > .seg.groups{overflow:visible}
+.app.wide > .seg.groups button{flex:1 1 auto;min-width:0;padding:0 4px;font-size:14px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:3px}
+.app.wide > .seg.groups .chip{height:18px!important;padding:0 5px!important;font-size:11px;margin-left:0!important}
+@media (max-width:360px){.app.wide > .seg.groups button{font-size:13px;padding:0 2px}}

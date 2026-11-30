@@ -40,7 +40,7 @@ function call(name, payload) {
       try { return JSON.parse(text); } catch (e) { throw new Error('서버 응답을 읽을 수 없어요. 잠시 뒤 다시 시도해 주세요.'); }
     });
   }, function (err) {
-    if (err && err.name === 'AbortError') throw new Error('응답이 늦어요. 다시 시도해 주세요.');
+    if (err && err.name === 'AbortError') throw new Error('응답이 늦어요. 이미 처리됐을 수 있으니 목록을 확인한 뒤 다시 시도해 주세요.');
     throw new Error('연결이 불안정해요. 다시 시도해 주세요.');
   }).then(function (r) { if (timer) clearTimeout(timer); return done(r); },
     function (e) { if (timer) clearTimeout(timer); throw e; });
@@ -73,14 +73,29 @@ function busy(btn, on) {
 }
 
 /* ── 부드러운 전환 ── */
+function isTouch() { return !!((window.matchMedia && matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 0 || 'ontouchstart' in window); }
 function reduceMotion() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
 /* 열린 창(overlay) 목록. 휴대폰 '뒤로'를 누르면 맨 위 창부터 닫힌다. */
 var OVERLAYS = [];
 function openOverlay(m, onClose) {
   m._onClose = onClose || null;
+  m._returnFocus = document.activeElement;
   OVERLAYS.push(m);
   document.body.appendChild(m);
   document.body.classList.add('locked');
+  // 키보드·화면 읽기 사용자: 창이 열리면 창 안으로 초점을 옮긴다.
+  // 휴대폰(터치)에서는 입력칸에 초점을 주면 키패드가 바로 튀어나오고 창이 밀려 올라가므로, 창 자체에만 초점을 둔다.
+  // 컴퓨터에서는 첫 화면에 보이는 입력칸, 없으면 첫 버튼(설명서처럼 입력칸이 맨 아래에 있으면 버튼).
+  setTimeout(function () {
+    if (!m.parentNode) return;
+    var box = m.querySelector('[role=dialog]') || m.firstElementChild, f = null;
+    if (isTouch()) { if (box) { box.setAttribute('tabindex', '-1'); f = box; } }
+    else {
+      var inp = m.querySelector('input:not([type=hidden]):not(.hide),textarea,select');
+      f = inp && box && inp.getBoundingClientRect().top < box.getBoundingClientRect().top + box.clientHeight - 40 ? inp : m.querySelector('button,[href],[tabindex]');
+    }
+    if (f) { try { f.focus({ preventScroll: true }); } catch (e) { } }
+  }, 60);
   return m;
 }
 /* 창(overlay)을 바로 지우지 않고 살짝 내려가며 사라지게 */
@@ -91,11 +106,26 @@ function closeOverlay(m) {
   if (m.id) m.removeAttribute('id');
   var cb = m._onClose; m._onClose = null;
   if (cb) cb();
+  var back = m._returnFocus; m._returnFocus = null;
+  if (back && back.focus && document.contains(back)) { try { back.focus({ preventScroll: true }); } catch (e) { } }
   if (reduceMotion()) return m.remove();
   m.classList.add('closing'); m.style.pointerEvents = 'none';
   setTimeout(function () { m.remove(); }, 200);
 }
 function closeTopOverlay() { var m = OVERLAYS[OVERLAYS.length - 1]; if (!m) return false; closeOverlay(m); return true; }
+/* Esc로 맨 위 창 닫기, Tab은 창 안에서만 돈다 */
+document.addEventListener('keydown', function (e) {
+  var m = OVERLAYS[OVERLAYS.length - 1]; if (!m) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeOverlay(m); return; }
+  if (e.key !== 'Tab') return;
+  var list = Array.prototype.filter.call(m.querySelectorAll('button,[href],input,textarea,select,[tabindex]:not([tabindex="-1"])'),
+    function (x) { return !x.disabled && x.offsetParent !== null; });
+  if (!list.length) return;
+  var first = list[0], last = list[list.length - 1];
+  if (!m.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 
 /*
  * 휴대폰 '뒤로'(안드로이드 뒤로 버튼·아이폰 밀어서 뒤로)를 앱 안의 뒤로로 쓴다.
@@ -176,7 +206,7 @@ function logoHw(w, cls) { return '<img class="logo-hw' + (cls ? ' ' + cls : '') 
 function logoCircle(size) { return '<img src="' + (window.LOGO_CIRCLE || '') + '" alt="바탕" width="' + size + '" height="' + size + '" style="display:block">'; }
 
 /* 사진을 휴대폰에서 줄여서 보낸다: 긴 변 1600px, JPEG 80% */
-function shrinkPhoto(file) {
+function shrinkPhoto(file, maxSide) {
   return new Promise(function (resolve, reject) {
     if (!file || !/^image\//.test(file.type)) return reject(new Error('사진 파일만 올릴 수 있어요.'));
     var fr = new FileReader();
@@ -185,7 +215,7 @@ function shrinkPhoto(file) {
       var img = new Image();
       img.onerror = function () { reject(new Error('이 사진 형식은 열 수 없어요. 다른 사진을 골라 주세요.')); };
       img.onload = function () {
-        var max = 1600, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+        var max = maxSide || 1600, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
         var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         resolve(c.toDataURL('image/jpeg', 0.8));
@@ -194,6 +224,53 @@ function shrinkPhoto(file) {
     };
     fr.readAsDataURL(file);
   });
+}
+
+/* ── 이달의 캘린더(학우·관리자 공용): 인스타 '이달의 캘린더'와 같은 분류·색. 여러 날 일정은 막대로 이어진다 ── */
+var CAL_CATS = ['공약', '정기행사', '운영', '학사', '임용/한능검'];
+function catCls(c) { var i = CAL_CATS.indexOf(c); return 'c' + (i < 0 ? 2 : i); }
+function ymdOfDate(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function addYmd(ymd, n) { var d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n); return ymdOfDate(d); }
+/* 학과 일정마다 줄(0~5)을 정해 준다: 여러 날 일정이 매일 같은 줄에 이어지게 */
+function calSlots(events, first, last) {
+  var taken = {};
+  events.filter(function (e) { return e.kind === 'event' && (e.end || e.date) >= first && e.date <= last; })
+    .sort(function (a, b) { return a.date.localeCompare(b.date) || (b.end || b.date).localeCompare(a.end || a.date); })
+    .forEach(function (e) {
+      var from = e.date < first ? first : e.date, to = (e.end || e.date) > last ? last : (e.end || e.date), d;
+      for (var k = 0; k < 6; k++) {
+        var free = true;
+        for (d = from; d <= to; d = addYmd(d, 1)) if (taken[d + '#' + k]) { free = false; break; }
+        if (!free) continue;
+        for (d = from; d <= to; d = addYmd(d, 1)) taken[d + '#' + k] = e;
+        break;
+      }
+    });
+  return taken;
+}
+/* 한 달 칸. items: [{kind:'event'|그 밖, date, end, category}] — event는 색 막대, 그 밖은 회색 점 */
+function calMonthGrid(ym, items, selected, today) {
+  var y = Number(ym.slice(0, 4)), mo = Number(ym.slice(5, 7));
+  var lead = new Date(y, mo - 1, 1).getDay(), days = new Date(y, mo, 0).getDate();
+  var taken = calSlots(items, ym + '-01', ym + '-' + ('0' + days).slice(-2)), cells = '';
+  for (var i = 0; i < lead; i++) cells += '<span class="cd blank"></span>';
+  for (var dd = 1; dd <= days; dd++) {
+    var ymd = ym + '-' + ('0' + dd).slice(-2), wd = (lead + dd - 1) % 7, bars = '', more = 0, n = 0, mine = 0;
+    items.forEach(function (x) { if (x.date <= ymd && (x.end || x.date) >= ymd) { n++; if (x.kind !== 'event') mine++; } });
+    for (var k = 0; k < 6; k++) {
+      var e = taken[ymd + '#' + k]; if (!e) continue;
+      if (k >= 3) { more++; continue; }
+      var st = e.date === ymd || wd === 0, en = (e.end || e.date) === ymd || wd === 6;
+      bars += '<i class="bar ' + catCls(e.category) + (st ? ' st' : '') + (en ? ' en' : '') + '" style="top:' + (k * 8) + 'px"></i>';
+    }
+    cells += '<button class="cd' + (ymd === today ? ' today' : '') + (ymd === selected ? ' on' : '') + (wd === 0 ? ' sun' : wd === 6 ? ' sat' : '') + '" data-d="' + ymd + '" aria-label="' + mo + '월 ' + dd + '일' + (n ? ', 일정 ' + n + '개' : '') + '" aria-pressed="' + (ymd === selected) + '">' +
+      '<span class="n">' + dd + '</span><span class="bars">' + bars + '</span><span class="dots">' + (mine ? '<i class="mine"></i>' : '') + (more ? '<b>+' + more + '</b>' : '') + '</span></button>';
+  }
+  return '<div class="wk">' + ['일', '월', '화', '수', '목', '금', '토'].map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div><div class="cgrid">' + cells + '</div>';
+}
+function calLegend(withMine) {
+  return '<div class="cal-legend">' + CAL_CATS.map(function (c) { return '<span><i class="' + catCls(c) + '"></i>' + c + '</span>'; }).join('') +
+    (withMine ? '<span class="me"><i class="mine"></i>앱에서만 · 공지 마감·내 반납·내 예약</span>' : '') + '</div>';
 }
 
 function svg(d, sw) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; }
@@ -209,6 +286,12 @@ var I = {
   chat: svg('<path d="M20 12a7.5 7.5 0 0 1-11 6.6L4 20l1.4-4.4A7.5 7.5 0 1 1 20 12z"/><path d="M8.5 11h7M8.5 14h4"/>'),
   gift: svg('<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8.5h14V12M12 8v12.5"/><path d="M12 8C10.5 4 6.5 4.5 7.5 7c.4 1 2.2 1 4.5 1zM12 8c1.5-4 5.5-3.5 4.5-1-.4 1-2.2 1-4.5 1z"/>'),
   cal: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  bell: svg('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>'),
+  help: svg('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4"/><path d="M12 16.8v.2"/>'),
+  hist: svg('<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5M12 8v4.5l3 2"/>'),
+  img: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/>'),
+  left: svg('<path d="M15 5l-7 7 7 7"/>'),
+  right: svg('<path d="M9 5l7 7-7 7"/>'),
   cam: svg('<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2.5h6L16.5 7h2A1.5 1.5 0 0 1 20 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><circle cx="12" cy="13" r="3.5"/>'),
   ext: svg('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>'),
   refresh: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>', 2.2),
@@ -232,27 +315,49 @@ function taang(name, w, cls) {
 
 /* 사용 설명서(? 아이콘). sections: [{key, title, html}], getWhere: 지금 화면 이름(버그 신고에 붙는다) */
 var HELP = null;
-function setupHelp(getSections, getOpenKey, getWhere) { HELP = { sections: getSections, openKey: getOpenKey, where: getWhere }; }
-function helpBtn() { return '<button class="icon-btn help-btn" aria-label="사용 설명서" onclick="openHelp()">?</button>'; }
-function openHelp() {
+/* faq: {render(box)} 를 주면 설명서 위에 [앱 사용법 | 자주 묻는 질문] 탭이 생긴다(학우 화면) */
+function setupHelp(getSections, getOpenKey, getWhere, faq) { HELP = { sections: getSections, openKey: getOpenKey, where: getWhere, faq: faq || null }; }
+function helpBtn() { return '<button class="icon-btn help-btn" aria-label="' + (HELP && HELP.faq ? '사용 설명서 · 자주 묻는 질문' : '사용 설명서') + '" onclick="openHelp()">?</button>'; }
+function openHelp(tab) {
   if (!HELP) return;
+  if (typeof tab !== 'string') tab = '';
   var secs = HELP.sections(), open = HELP.openKey ? HELP.openKey() : '';
   var m = document.createElement('div'); m.className = 'overlay help';
   m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="사용 설명서">' +
     '<div class="help-head">' + taang('guide', 56) + '<div class="grow"><b>타앙이의 사용 설명서</b><small>궁금한 곳을 눌러 보세요</small></div>' +
-    '<button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
-    secs.map(function (s) {
+    '<button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button>' +
+    // 탭은 위에 붙은 머리글 안에 둔다: 아래로 내려도 늘 보이고, 머리글에 가려 잘리지 않는다
+    (HELP.faq ? '<div class="seg help-tabs" role="tablist"><button role="tab" data-tab="guide">앱 사용법</button><button role="tab" data-tab="faq">자주 묻는 질문</button></div>' : '') + '</div>' +
+    (HELP.faq ? '<div id="helpFaq" class="help-faq" hidden></div>' : '') +
+    '<div id="helpGuide">' + secs.map(function (s) {
       return '<details class="help-sec"' + (s.key === open ? ' open' : '') + '><summary>' + s.title + '</summary><div class="help-body"><div class="help-in">' + s.html + '</div></div></details>';
     }).join('') +
     '<div class="bug">' + taang('sorry', 64) + '<div class="grow"><b>오류·버그 신고</b><small>이상한 점을 적어 주면 학생회에 바로 전해져요. 이름은 저장하지 않아요.</small></div></div>' +
     '<label class="field" style="margin:10px 0 8px"><textarea id="bugText" maxlength="1000" style="min-height:96px" placeholder="예: 반납하기에서 물품을 눌러도 선택이 안 돼요"></textarea></label>' +
     '<div class="row" style="justify-content:flex-end"><span class="grow bug-done" id="bugDone"></span><button class="btn sm primary" id="bugBtn">보내기</button></div>' +
-    '</div>';
-  m.onclick = function (e) { if (e.target === m || e.target.closest('[data-x]')) closeOverlay(m); };
+    '</div></div>';
+  var show = function (t) {
+    if (!HELP.faq) return;
+    m.querySelectorAll('.help-tabs button').forEach(function (b) { var on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    m.querySelector('#helpGuide').hidden = t === 'faq';
+    var f = m.querySelector('#helpFaq'); f.hidden = t !== 'faq';
+    if (t === 'faq' && !f.dataset.ready) { f.dataset.ready = '1'; HELP.faq.render(f); }
+    var sh = m.querySelector('.sheet'); if (sh) sh.scrollTop = 0;
+  };
+  m.onclick = function (e) {
+    if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
+    var tb = e.target.closest('.help-tabs [data-tab]'); if (tb) show(tb.dataset.tab);
+  };
   m.querySelectorAll('.help-sec summary').forEach(function (sm) { sm.addEventListener('click', function (e) { e.preventDefault(); toggleSec(sm.parentNode); }); });
   m.querySelector('#bugBtn').onclick = function () { sendBug(this, HELP.where ? HELP.where() : ''); };
+  show(tab === 'faq' ? 'faq' : 'guide');
   openOverlay(m);
-  var o = m.querySelector('details[open]'); if (o) setTimeout(function () { o.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60);
+  // 지금 화면의 설명이 첫 칸이 아니면 그 칸이 머리글 바로 아래에 오게 내린다(첫 칸이면 그대로: 머리글에 가리지 않게)
+  var o = tab === 'faq' ? null : m.querySelector('#helpGuide details[open]');
+  if (o && o.previousElementSibling) setTimeout(function () {
+    var sh = m.querySelector('.sheet'), hd = m.querySelector('.help-head');
+    sh.scrollTo({ top: Math.max(0, o.offsetTop - hd.offsetHeight - 8), behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }, 80);
 }
 /* 설명 펼치기·접기를 높이 애니메이션으로 부드럽게 */
 function toggleSec(d) {

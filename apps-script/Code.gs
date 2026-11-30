@@ -15,27 +15,51 @@
 // ───────────────────────── 상수 ─────────────────────────
 var APP_NAME = '바탕화면';
 var SHEET = { SETTINGS: '설정', ITEMS: '물품', MEMBERS: '납부자', LINKS: '혜택',
-  RENTALS: '대여기록', REPORTS: '물품신고', RBANS: '대여정지', ROOMS: '예약', BANS: '예약중지', SUGGEST: '건의', USERS: '회원', LOG: '관리기록', NOTICES: '공지' };
-var SHEET_ORDER = ['설정', '물품', '납부자', '혜택', '대여기록', '물품신고', '대여정지', '예약', '예약중지', '건의', '회원', '관리기록', '공지'];
+  RENTALS: '대여기록', REPORTS: '물품신고', RBANS: '대여정지', ROOMS: '예약', BANS: '예약중지', SUGGEST: '건의', USERS: '회원', LOG: '관리기록', NOTICES: '공지',
+  EVENTS: '일정', FAQ: '자주묻는질문', PREFS: '알림설정', READS: '공지읽음', POSTERS: '월간캘린더' };
+/*
+ * 탭 순서(V9): ① 학생회가 직접 고치는 시트 → ② 기록 시트 → ③ 앱이 알아서 쓰는 시트(숨김).
+ * 숨긴 시트도 지우지 않는다. 관리자 화면에서 다 다룰 수 있고, 시트 메뉴 [숨긴 시트 보기]로 언제든 볼 수 있다.
+ */
+var SHEET_ORDER = ['설정', '물품', '납부자', '공지', '일정', '혜택', '자주묻는질문',
+  '대여기록', '예약', '건의', '회원',
+  '물품신고', '대여정지', '예약중지', '관리기록', '알림설정', '공지읽음', '월간캘린더'];
+var EDIT_TABS_ = ['설정', '물품', '납부자', '공지', '일정', '혜택', '자주묻는질문'];
+var HIDDEN_SHEETS_ = ['물품신고', '대여정지', '예약중지', '관리기록', '알림설정', '공지읽음', '월간캘린더'];
 var INPUT_SHEETS = ['설정', '물품', '납부자', '혜택'];
 
 /* 각 시트의 열 이름. 새로 설치할 때 이 순서로 만든다. 사람이 보는 칸을 앞에, 앱만 쓰는 칸을 뒤에 둔다. */
 var HEADERS = {};
 HEADERS[SHEET.ITEMS] = ['물품번호', '구분', '이름', '설명', '반납 기한', '상태', '메모'];
 HEADERS[SHEET.MEMBERS] = ['학번', '이름', '비고'];
-HEADERS[SHEET.LINKS] = ['묶음', '이름', '설명', '링크', '사용', '메모'];
+HEADERS[SHEET.LINKS] = ['묶음', '이름', '설명', '링크', '사용', '메모', '사진'];
 HEADERS[SHEET.RENTALS] = ['상태', '물품번호', '품목', '이름', '학번', '대여일시', '반납기한', '반납신청일시', '반납확인일시', '전화번호', '이메일', '메모',
   '구분', '대여ID', '처리자', '마감알림', '연체알림'];
 HEADERS[SHEET.REPORTS] = ['상태', '신고일시', '물품번호', '품목', '신고 내용', '자세히', '신고자 이름', '신고자 학번',
   '직전 사용자 이름', '직전 사용자 학번', '직전 사용자 전화번호', '직전 반납일시', '물품 처리', '직전 사용자 정지', '처리일시', '메모', '신고번호', '직전 대여ID'];
 HEADERS[SHEET.RBANS] = ['상태', '학번', '이름', '시작일', '종료일', '구분', '사유', '처리일시'];
 HEADERS[SHEET.ROOMS] = ['상태', '날짜', '시작', '끝', '시간', '인원', '이름', '학번', '사용 목적', '전화번호', '이메일', '퇴실일시', '퇴실사진', '확인일시', '메모',
-  '예약ID', '예약일시'];
+  '예약ID', '예약일시', '전날알림'];
 HEADERS[SHEET.BANS] = ['상태', '학번', '이름', '시작일', '종료일', '사유', '처리일시'];
 HEADERS[SHEET.SUGGEST] = ['상태', '접수일시', '범주', '내용', '답변', '처리일시', '공개', '이름', '이메일', '접수번호'];
 HEADERS[SHEET.USERS] = ['학번', '이름', '이메일', '전화번호', '가입일시', '마지막로그인', '메모', '세션버전', '비밀번호(암호화)', '솔트'];
 /* 관리자 화면에서 한 일을 한 줄씩 남긴다(누가·언제·무엇을). 처음 기록할 때 시트가 생긴다 */
 HEADERS[SHEET.LOG] = ['일시', '처리자', '처리자 학번', '작업', '대상', '내용'];
+/* V9 새 시트 */
+HEADERS[SHEET.EVENTS] = ['날짜', '끝날짜', '제목', '분류', '설명', '사용', '등록일시', '작성자', '일정ID'];
+HEADERS[SHEET.FAQ] = ['분류', '질문', '답변', '순서', '사용', '질문ID'];
+HEADERS[SHEET.PREFS] = ['학번', '반납 알림', '예약 알림', '수정일시'];
+HEADERS[SHEET.READS] = ['공지ID', '학번', '일시'];
+/* 매달 인스타그램에 올리는 '이달의 캘린더' 포스터. 월(yyyy-MM)마다 한 줄 */
+HEADERS[SHEET.POSTERS] = ['월', '사진', '링크', '등록일시'];
+/*
+ * V9에서 원래 있던 시트 끝에 붙인 열. 운영 시트에 이 열이 없으면 처음 읽을 때 맨 오른쪽에 저절로 붙인다.
+ * (다른 열이 없으면 예전처럼 "열이 없어요"라고 알린다. 열 이름을 바꾸지 마세요)
+ */
+var ADDED_COLS_ = {};
+ADDED_COLS_[SHEET.NOTICES] = ['게시시작', '사진'];
+ADDED_COLS_[SHEET.LINKS] = ['사진'];
+ADDED_COLS_[SHEET.ROOMS] = ['전날알림'];
 /* 학생회가 손으로 고쳐도 되는 칸(머리글 노랑). 나머지는 앱이 쓰는 칸(머리글 회색) */
 var EDITABLE = {};
 EDITABLE[SHEET.ITEMS] = ['물품번호', '구분', '이름', '설명', '반납 기한', '상태', '메모'];
@@ -50,8 +74,13 @@ EDITABLE[SHEET.SUGGEST] = [];
 EDITABLE[SHEET.USERS] = ['이름', '이메일', '전화번호', '메모', '세션버전'];
 EDITABLE[SHEET.LOG] = [];
 /* 학과 공지. 관리자 화면 [공지]에서 쓰고, 시트에서 직접 고쳐도 된다. 마감일이 비어 있으면 '상시' 공지 */
-HEADERS[SHEET.NOTICES] = ['상태', '분류', '제목', '내용', '대상', '마감일', '링크', '중요', '등록일시', '수정일시', '작성자', '공지ID'];
-EDITABLE[SHEET.NOTICES] = ['상태', '분류', '제목', '내용', '대상', '마감일', '링크', '중요'];
+HEADERS[SHEET.NOTICES] = ['상태', '분류', '제목', '내용', '대상', '마감일', '링크', '중요', '등록일시', '수정일시', '작성자', '공지ID', '게시시작', '사진'];
+EDITABLE[SHEET.NOTICES] = ['상태', '분류', '제목', '내용', '대상', '마감일', '링크', '중요', '게시시작'];
+EDITABLE[SHEET.EVENTS] = ['날짜', '끝날짜', '제목', '분류', '설명', '사용'];
+EDITABLE[SHEET.FAQ] = ['분류', '질문', '답변', '순서', '사용'];
+EDITABLE[SHEET.PREFS] = ['반납 알림', '예약 알림'];
+EDITABLE[SHEET.READS] = [];
+EDITABLE[SHEET.POSTERS] = ['링크'];
 
 var ITEM_STATUS = { OK: '대여가능', OUT: '대여중', CHECK: '반납확인중', FIX: '점검중', OFF: '사용중지' };
 var RENT_STATUS = { OUT: '대여중', CHECK: '반납확인중', DONE: '반납완료', LOST: '분실' };
@@ -100,7 +129,8 @@ var SETTING_DEFAULTS = [
   ['관리자 즉시 알림', '사용', '사용 안 함이면 반납·신고·퇴실·건의 알림을 아침 요약 한 통으로만 받아요'],
   ['■ 건드리지 않는 값', null, '초기 설정이 채워요'],
   ['원본 사진 폴더 ID', '', '이 폴더에 강의실 원본 사진을 올리면 퇴실 화면에 보여요'],
-  ['퇴실 사진 폴더 ID', '', '학우가 올린 퇴실 사진이 쌓여요']
+  ['퇴실 사진 폴더 ID', '', '학우가 올린 퇴실 사진이 쌓여요'],
+  ['백업 폴더 ID', '', '일주일에 한 번 이 시트의 사본이 쌓여요(최근 8개). 사본에도 개인정보가 있으니 공유하지 마세요']
 ];
 
 /** [혜택] 시트의 처음 내용. 메모에 '확인 필요'가 있는 링크는 학생회가 한번 눌러 보고 지우면 된다. */
@@ -130,7 +160,7 @@ function doGet(e) {
   return HtmlService.createTemplateFromFile(page).evaluate()
     .setTitle(page === 'Admin' ? APP_NAME + ' 관리자' : APP_NAME)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT); // 다른 사이트가 이 화면을 몰래 감싸 보이지 못하게 한다
 }
 
 /** Apps Script HTML 안에서 다른 HTML 파일을 끼워 넣을 때 쓴다: <?!= include('Styles') ?> */
@@ -150,10 +180,11 @@ function json_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)
 function api(name, payload) {
   var routes = {
     home: apiHome_, signup: apiSignup_, login: apiLogin_, me: apiMe_, updateProfile: apiUpdateProfile_,
-    forgot: apiForgot_, resetPw: apiResetPw_,
+    forgot: apiForgot_, resetPw: apiResetPw_, withdraw: apiWithdraw_,
     catalog: apiCatalog_, rent: apiRent_, mine: apiMine_, requestReturn: apiRequestReturn_,
     roomInfo: apiRoomInfo_, roomBook: apiRoomBook_, roomMine: apiRoomMine_, roomCancel: apiRoomCancel_, roomCheckout: apiRoomCheckout_,
     suggest: apiSuggest_, suggestStatus: apiSuggestStatus_, links: apiLinks_, notices: apiNotices_,
+    prefs: apiPrefs_, calendar: apiCalendar_, history: apiHistory_, faq: apiFaq_, noticeRead: apiNoticeRead_,
     emailCode: apiEmailCode_,
     adminLogin: apiAdminLogin_, adminData: apiAdminData_,
     adminMembers: apiAdminMembers_, adminMemberLogout: apiAdminMemberLogout_, adminMemberDelete: apiAdminMemberDelete_, adminConfirm: apiAdminConfirm_, adminReject: apiAdminReject_,
@@ -161,9 +192,12 @@ function api(name, payload) {
     adminReport: apiAdminReport_, adminMemo: apiAdminMemo_, adminRentUnban: apiAdminRentUnban_,
     adminRoomReview: apiAdminRoomReview_, adminRoomCancel: apiAdminRoomCancel_, adminRoomBan: apiAdminRoomBan_, adminRoomUnban: apiAdminRoomUnban_,
     adminSuggest: apiAdminSuggest_,
-    adminNoticeSave: apiAdminNoticeSave_, adminNoticeStatus: apiAdminNoticeStatus_, adminNoticeDelete: apiAdminNoticeDelete_
+    adminNoticeSave: apiAdminNoticeSave_, adminNoticeStatus: apiAdminNoticeStatus_, adminNoticeDelete: apiAdminNoticeDelete_,
+    adminEventSave: apiAdminEventSave_, adminEventDelete: apiAdminEventDelete_, adminEventBulk: apiAdminEventBulk_, adminPosterSave: apiAdminPosterSave_, adminFaqSave: apiAdminFaqSave_, adminFaqDelete: apiAdminFaqDelete_,
+    adminLinkSave: apiAdminLinkSave_, adminLinkDelete: apiAdminLinkDelete_, adminStats: apiAdminStats_
   };
   settingsCache_ = null; // 요청마다 [설정]을 새로 읽는다
+  tableMemo_ = {};      // 시트도 요청마다 새로 읽는다(한 요청 안에서는 한 번만)
   currentAdmin_ = null;
   try {
     if (!Object.prototype.hasOwnProperty.call(routes, name)) throw userError_('알 수 없는 요청입니다.');
@@ -182,11 +216,24 @@ function api(name, payload) {
  * 시트 전체를 한 번에 읽고, 1행의 열 이름으로 칸 위치를 찾는다.
  * rows: [{row: 시트 줄 번호, '열 이름': 값, ...}], set(줄, 열 이름, 값), append([{열 이름: 값}])
  */
+var tableMemo_ = {};
 function table_(name) {
+  if (tableMemo_[name]) return tableMemo_[name];
+  var t = readTable_(name);
+  tableMemo_[name] = t;
+  return t;
+}
+function readTable_(name) {
   var sh = sheet_(name), headers = HEADERS[name];
   var last = sh.getLastRow(), width = Math.max(sh.getLastColumn(), 1);
   var vals = last ? sh.getRange(1, 1, last, width).getValues() : [];
   var head = (vals[0] || []).map(function (v) { return String(v).trim(); });
+  var add = headers.filter(function (h) { return head.indexOf(h) < 0 && (ADDED_COLS_[name] || []).indexOf(h) >= 0; });
+  if (add.length && last) { // V9 새 열을 맨 오른쪽에 붙인다
+    while (head.length && !head[head.length - 1]) head.pop();
+    sh.getRange(1, head.length + 1, 1, add.length).setValues([add]);
+    head = head.concat(add); width = Math.max(width, head.length);
+  }
   var col = {};
   headers.forEach(function (h) {
     var i = head.indexOf(h);
@@ -201,9 +248,11 @@ function table_(name) {
       headers.forEach(function (h) { o[h] = r[col[h] - 1]; });
       return o;
     }),
-    set: function (row, h, v) { sh.getRange(row, col[h]).setValue(safeCell_(v)); },
+    deleteRow: function (row) { delete tableMemo_[name]; sh.deleteRow(row); },
+    set: function (row, h, v) { delete tableMemo_[name]; sh.getRange(row, col[h]).setValue(safeCell_(v)); },
     append: function (objs) {
       if (!objs.length) return;
+      delete tableMemo_[name];
       var arr = objs.map(function (o) {
         var a = []; for (var k = 0; k < W; k++) a.push('');
         Object.keys(o).forEach(function (h) { if (!col[h]) throw new Error('없는 열: ' + h); a[col[h] - 1] = safeCell_(o[h]); });
@@ -245,6 +294,7 @@ function ensureSheet_(ss, name) {
   if (sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     sh.setFrozenRows(1);
+    if (HIDDEN_SHEETS_.indexOf(name) >= 0) { try { sh.hideSheet(); } catch (e) { } } // 앱이 알아서 쓰는 시트는 처음부터 숨긴다
   }
   return sh;
 }
@@ -269,6 +319,8 @@ function setSetting_(key, value) {
   for (var i = 0; i < keys.length; i++) {
     if (String(keys[i][0]).trim() === key) { sh.getRange(i + 2, 2).setValue(value); settingsCache_ = null; return; }
   }
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setValues([[key, value, '앱이 채운 값이에요']]); // 없던 항목이면 맨 아래에 붙인다
+  settingsCache_ = null;
 }
 function isOn_(key) { return String(getSetting_(key)).trim() !== '사용 안 함'; }
 function num_(key, d) { var v = Number(getSetting_(key)); return isFinite(v) && String(getSetting_(key)).trim() !== '' ? v : d; }
@@ -375,12 +427,7 @@ function readSuggestions_(t) {
 }
 
 function readLinks_() {
-  var sh = ss_().getSheetByName(SHEET.LINKS);
-  if (!sh || sh.getLastRow() < 2) return [];
-  return table_(SHEET.LINKS).rows.map(function (o) {
-    return { group: String(o['묶음']).trim() || '기타', name: String(o['이름']).trim(), desc: String(o['설명']).trim(),
-      url: String(o['링크']).trim(), on: String(o['사용']).trim() !== '사용 안 함' };
-  }).filter(function (x) { return x.on && x.name && /^https?:\/\//i.test(x.url); });
+  return readLinksAll_().filter(function (x) { return x.on && (x.url || x.photos.length); });
 }
 
 // ───────────────────────── 홈 ─────────────────────────
@@ -403,10 +450,15 @@ function apiHome_(p) {
   };
   if (me) {
     out.me = profile_(me);
+    if (tokenAge_(p) > TOKEN_REFRESH_DAYS_) out.token = makeToken_(me); // 로그인 유지 기간 연장
     out.rentMine = out.me.member ? mineOf_(me.studentId, readRentals_()) : [];
     out.roomMine = roomMineOf_(me.studentId, rooms);
     var want = (p.codes || []).slice(0, 20).map(function (c) { return String(c).replace(/[^A-Za-z0-9]/g, '').toUpperCase(); });
     out.notices = noticeBrief_();
+    try { // 알림함: 오늘·내일·모레의 학과 일정
+      var t0 = ymd_(new Date()), t2 = ymd_(addDays_(new Date(), 2));
+      out.events = readEvents_().filter(function (e) { return e.on && e.end >= t0 && e.date <= t2; }).map(publicEvent_);
+    } catch (e) { out.events = []; }
     out.answered = want.length ? readSuggestions_().filter(function (s) { return want.indexOf(s.code) >= 0 && s.status === SUGGEST_STATUS.DONE && s.answer; })
       .map(function (s) { return s.code; }) : [];
   }
@@ -423,10 +475,29 @@ var PW_RE = /^\d{6}$/;
 var SID_RE = /^\d{8}$/;
 
 function bytesToB64_(b) { return Utilities.base64EncodeWebSafe(b).replace(/=+$/, ''); }
-function hashPw_(pw, salt) {
+function legacyHash_(pw, salt) {
   var h = salt + ':' + pw;
   for (var i = 0; i < 300; i++) h = bytesToB64_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + ':' + salt, Utilities.Charset.UTF_8));
   return h;
+}
+/*
+ * V9: 비밀번호는 숫자 6자리라 시트가 통째로 새면 해시만으로도 금방 풀린다.
+ * 그래서 시트에 없는 비밀 값(스크립트 속성 PW_PEPPER)을 한 번 더 섞어 'v2$…'로 저장한다. 시트만 새어서는 풀 수 없다.
+ * 예전 형식(앞에 v2$ 없음)은 로그인에 성공하는 순간 새 형식으로 바꿔 둔다. PW_PEPPER를 지우면 모든 비밀번호가 안 맞게 되니 지우지 않는다.
+ */
+function pepper_() {
+  var p = PropertiesService.getScriptProperties();
+  var s = p.getProperty('PW_PEPPER');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('PW_PEPPER', s); }
+  return s;
+}
+function pepperHash_(legacy) { return 'v2$' + bytesToB64_(Utilities.computeHmacSha256Signature(legacy, pepper_())); }
+function hashPw_(pw, salt) { return pepperHash_(legacyHash_(pw, salt)); }
+/** 저장된 해시와 맞는지. 예전 형식이면 upgraded에 새 해시를 담아 돌려준다 */
+function verifyPw_(pw, u) {
+  var legacy = legacyHash_(String(pw || ''), u.salt);
+  if (u.hash.indexOf('v2$') === 0) return { ok: pepperHash_(legacy) === u.hash };
+  return legacy === u.hash ? { ok: true, upgraded: pepperHash_(legacy) } : { ok: false };
 }
 function sessionSecret_() {
   var p = PropertiesService.getScriptProperties();
@@ -435,14 +506,27 @@ function sessionSecret_() {
   return s;
 }
 function sign_(text) { return bytesToB64_(Utilities.computeHmacSha256Signature(text, sessionSecret_())); }
-function makeToken_(u) { var b = u.studentId + '.' + u.ver; return b + '.' + sign_(b); }
+/*
+ * 토큰: "학번.세션버전.발급일(일 단위 숫자).서명". 발급 뒤 TOKEN_DAYS_일이 지나면 다시 로그인해야 한다.
+ * 앱을 열 때(home) 7일 넘은 토큰은 새로 바꿔 주므로, 자주 쓰는 학우는 로그인이 풀리지 않는다.
+ * V8까지의 토큰(발급일 없음)도 받아 주되, 다음에 앱을 열 때 새 토큰으로 바꾼다.
+ */
+var TOKEN_DAYS_ = 180, TOKEN_REFRESH_DAYS_ = 7;
+function dayNo_(d) { return Math.floor((d || new Date()).getTime() / 86400000); }
+function makeToken_(u) { var b = u.studentId + '.' + u.ver + '.' + dayNo_(); return b + '.' + sign_(b); }
+function tokenAge_(p) {
+  var t = String((p && p.token) || '').split('.');
+  return t.length === 4 ? dayNo_() - Number(t[2]) : Infinity;
+}
 
 /** 토큰으로 회원을 찾는다. 안 맞으면 '다시 로그인해 주세요.' */
 function authUser_(p) {
   var t = String((p && p.token) || '').split('.');
   var fail = function () { var e = userError_('다시 로그인해 주세요.'); e.auth = true; return e; };
-  if (t.length !== 3 || !SID_RE.test(t[0])) throw fail();
-  if (sign_(t[0] + '.' + t[1]) !== t[2]) throw fail();
+  if ((t.length !== 3 && t.length !== 4) || !SID_RE.test(t[0])) throw fail();
+  var body = t.slice(0, -1).join('.');
+  if (sign_(body) !== t[t.length - 1]) throw fail();
+  if (t.length === 4 && !(dayNo_() - Number(t[2]) <= TOKEN_DAYS_)) throw fail();
   var u = findUser_(t[0]);
   if (!u || String(u.ver) !== t[1]) throw fail();
   return u;
@@ -565,11 +649,13 @@ function checkPassword_(p) {
   var t = table_(SHEET.USERS);
   var u = readUsers_(t).filter(function (x) { return x.studentId === sid; })[0];
   if (!u) throw userError_('가입하지 않은 학번이에요. 처음이라면 회원가입을 해 주세요.');
-  if (hashPw_(String(p.password || ''), u.salt) !== u.hash) {
+  var v = verifyPw_(p.password, u);
+  if (!v.ok) {
     cache.put(key, String(fails + 1), 600);
     throw userError_('비밀번호가 맞지 않아요. (' + (fails + 1) + '/5)');
   }
   cache.put(key, '0', 1);
+  if (v.upgraded) { t.set(u.row, '비밀번호(암호화)', v.upgraded); u.hash = v.upgraded; }
   return { u: u, t: t };
 }
 
@@ -589,6 +675,26 @@ function apiUpdateProfile_(p) {
   t.set(u.row, '이메일', email); t.set(u.row, '전화번호', phone);
   SpreadsheetApp.flush();
   return profile_(findUser_(u.studentId));
+}
+
+/**
+ * payload: {token, password} → 본인 탈퇴. [회원] 줄을 지운다(대여·예약 기록은 학생회 물품 관리를 위해 남는다).
+ * 빌린 물품을 아직 돌려주지 않았으면 탈퇴할 수 없다(연락이 끊기지 않게).
+ */
+function apiWithdraw_(p) {
+  var me = authUser_(p);
+  var r = checkPassword_({ studentId: me.studentId, password: p.password });
+  var open = readRentals_().filter(function (x) { return x.studentId === me.studentId && (x.status === RENT_STATUS.OUT || x.status === RENT_STATUS.CHECK); });
+  if (open.length) throw userError_('아직 돌려주지 않은 물품이 있어요. 반납을 마친 뒤 탈퇴할 수 있어요.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var t = table_(SHEET.USERS), u = readUsers_(t).filter(function (x) { return x.studentId === me.studentId; })[0];
+    if (u) t.deleteRow(u.row);
+    SpreadsheetApp.flush();
+    CacheService.getScriptCache().removeAll(['lgf_' + me.studentId, 'evw_' + me.studentId]);
+    return { studentId: me.studentId };
+  } finally { lock.releaseLock(); }
 }
 
 /** payload: {studentId} → 가입한 이메일로 재설정 링크(30분) */
@@ -667,7 +773,7 @@ function dueRel_(d) {
 function publicRental_(r) {
   return {
     rid: r.rid, itemId: r.itemId, itemName: r.itemName, type: r.type,
-    rentedAt: fmtDate_(r.rentedAt), due: fmtDate_(r.due), dueRel: dueRel_(r.due), status: r.status,
+    rentedAt: fmtDate_(r.rentedAt), due: fmtDate_(r.due), dueYmd: r.due ? ymd_(r.due) : '', dueRel: dueRel_(r.due), status: r.status,
     overdue: r.status === RENT_STATUS.OUT && isOverdue_(r.due), daysLate: daysLate_(r.due)
   };
 }
@@ -885,7 +991,9 @@ var ADMIN_LOG_LABEL = {
   adminMemo: '물품 메모', adminRemind: '반납 안내 메일', adminReport: '신고 처리', adminRentUnban: '대여 정지 해제',
   adminRoomReview: '퇴실 확인', adminRoomCancel: '예약 취소', adminRoomBan: '예약 중지', adminRoomUnban: '예약 중지 해제',
   adminSuggest: '건의 답변', adminMemberLogout: '회원 로그인 풀기', adminMemberDelete: '회원 삭제',
-  adminNoticeSave: '공지 저장', adminNoticeStatus: '공지 게시·내림', adminNoticeDelete: '공지 삭제'
+  adminNoticeSave: '공지 저장', adminNoticeStatus: '공지 게시·내림', adminNoticeDelete: '공지 삭제',
+  adminEventSave: '일정 저장', adminEventDelete: '일정 삭제', adminEventBulk: '일정 여러 개 넣기', adminPosterSave: '이달의 캘린더 포스터', adminFaqSave: '자주 묻는 질문 저장', adminFaqDelete: '자주 묻는 질문 삭제',
+  adminLinkSave: '혜택 저장', adminLinkDelete: '혜택 삭제'
 };
 function logAdmin_(name, p, data) {
   try {
@@ -900,6 +1008,7 @@ function logAdmin_(name, p, data) {
     if (p.close) bits.push('답변 없이 완료');
     if (data && data.name && name === 'adminMemberDelete') bits.push(data.name);
     if (data && data.title) bits.push((data.isNew ? '새 공지: ' : '') + String(data.title).slice(0, 60));
+    if (data && data.q) bits.push(String(data.q).slice(0, 60));
     table_(SHEET.LOG).append([{ '일시': new Date(), '처리자': currentAdmin_.name, '처리자 학번': currentAdmin_.sid,
       '작업': ADMIN_LOG_LABEL[name], '대상': target, '내용': bits.join(' · ') }]);
   } catch (e) { console.error('관리기록 실패: ' + e); } // 기록이 실패해도 처리는 그대로
@@ -937,7 +1046,7 @@ function apiAdminMemberDelete_(p) {
   try {
     var t = table_(SHEET.USERS), u = readUsers_(t).filter(function (x) { return x.studentId === sid; })[0];
     if (!u) throw userError_('회원을 찾을 수 없어요. 이미 지웠을 수 있어요.');
-    t.sh.deleteRow(u.row);
+    t.deleteRow(u.row);
     SpreadsheetApp.flush();
     CacheService.getScriptCache().removeAll(['lgf_' + sid, 'evw_' + sid]);
     return { studentId: sid, name: u.name };
@@ -1003,6 +1112,8 @@ function apiAdminData_(p) {
       doneTotal: sugs.filter(function (x) { return x.status === SUGGEST_STATUS.DONE; }).length
     },
     notices: adminNotices_(),
+    events: adminEvents_(), eventCategories: EVENT_CATEGORIES, posters: postersOut_(), links: adminLinks_(), faq: readFaq_(),
+    memberCount: readUsers_().length,
     noticeCategories: NOTICE_CATEGORIES,
     roomName: roomConfig_().room,
     mail: mailStatus_(),
@@ -1671,6 +1782,11 @@ function apiSuggest_(p) {
   var cache = CacheService.getScriptCache();
   var sender = null;
   try { sender = p.token ? authUser_(p) : null; } catch (e) { sender = null; }
+  // 응답이 늦어 같은 건의를 다시 누른 경우: 새로 접수하지 않고 앞의 접수번호를 돌려준다
+  var dupKey = 'sg_dup_' + bytesToB64_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    (sender ? sender.studentId : 'anon') + '|' + category + '|' + content, Utilities.Charset.UTF_8)).slice(0, 40);
+  var dup = cache.get(dupKey);
+  if (dup) { try { return JSON.parse(dup); } catch (e) { } }
   var bucket = sender ? 'sg_u_' + sender.studentId : 'sg_cnt', cap = sender ? 5 : 10;
   var cnt = Number(cache.get(bucket) || 0);
   if (cnt >= cap) throw userError_(sender ? '건의를 연달아 많이 보냈어요. 10분 뒤 다시 보내 주세요.' : '지금 건의가 많이 들어오고 있어요. 잠시 뒤 다시 보내 주세요.');
@@ -1689,7 +1805,9 @@ function apiSuggest_(p) {
     adminNotify_('[' + APP_NAME + '] 새 건의 · ' + category,
       mailBody_((anonymous ? '익명' : name) + ' 님의 건의가 들어왔어요. (' + code + ')', [content.slice(0, 300)],
         '관리자 화면의 [건의]에서 답변을 보낼 수 있어요.<br>' + adminLink_()));
-    return { code: code, at: fmtDateTime_(now) };
+    var res = { code: code, at: fmtDateTime_(now) };
+    cache.put(dupKey, JSON.stringify(res), 600);
+    return res;
   } finally { lock.releaseLock(); }
 }
 
@@ -1745,7 +1863,8 @@ function apiAdminSuggest_(p) {
 function newCode_() {
   var abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 I, O, 0, 1은 뺐다
   var s = '';
-  for (var i = 0; i < 6; i++) s += abc.charAt(Math.floor(Math.random() * abc.length));
+  var hex = Utilities.getUuid().replace(/-/g, ''); // Math.random보다 예측하기 어려운 난수
+  for (var i = 0; i < 6; i++) s += abc.charAt(parseInt(hex.substr(i * 2, 2), 16) % abc.length);
   return s;
 }
 
@@ -1765,7 +1884,8 @@ function readNotices_(t) {
       title: String(o['제목']).trim(), content: String(o['내용'] || '').replace(/\r/g, ''), target: String(o['대상'] || '').trim(),
       deadline: dl.date, dueTime: dl.time, link: safeUrl_(o['링크']),
       important: /^(중요|예|y|yes|true|1|o)$/i.test(String(o['중요']).trim()),
-      at: toDate_(o['등록일시']), editedAt: toDate_(o['수정일시']), author: String(o['작성자'] || '') };
+      at: toDate_(o['등록일시']), editedAt: toDate_(o['수정일시']), author: String(o['작성자'] || ''),
+      startAt: parseStart_(o['게시시작']), photos: photoIds_(o['사진']) };
   }).filter(function (n) { return n.title; }).map(function (n) {
     if (!n.id) n.id = 'ROW' + n.row; // 시트에서 손으로 추가한 줄: 줄 번호로 구분(관리자 화면에서 한 번 저장하면 공지ID가 붙는다)
     return n;
@@ -1787,6 +1907,15 @@ function parseDeadline_(v) {
   var time = h === null || h > 23 || mi > 59 ? NOTICE_DEFAULT_TIME_ : pad2_(h) + ':' + pad2_(mi);
   return { date: m[1], time: time };
 }
+/** [공지] 게시시작 칸('2026-12-01 09:00' 또는 날짜) → Date. 비어 있으면 null(바로 게시) */
+function parseStart_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) return v;
+  var m = /^(\d{4}-\d{2}-\d{2})(?:[ T]+(\d{1,2}):(\d{2}))?$/.exec(String(v || '').trim());
+  if (!m) return null;
+  var d = dateAt_(m[1], 0); d.setHours(m[2] == null ? 0 : Number(m[2]), m[3] == null ? 0 : Number(m[3]), 0, 0);
+  return d;
+}
+function isScheduled_(n) { return !!n.startAt && n.startAt.getTime() > new Date().getTime(); }
 /** 마감 시각(Date). 그 '분'이 끝날 때까지는 진행 중으로 본다 */
 function deadlineAt_(n) {
   if (!n.deadline) return null;
@@ -1807,7 +1936,9 @@ function publicNotice_(n, today, full) {
     deadlineLabel: n.deadline ? fmtYmd_(n.deadline) + ' ' + n.dueTime : '', dateLabel: n.deadline ? fmtYmd_(n.deadline) : '',
     dueAt: at ? at.getTime() : 0, daysLeft: left === null ? -9999 : left, closed: !!at && new Date().getTime() > at.getTime(),
     important: n.important, at: n.at ? Utilities.formatDate(n.at, 'Asia/Seoul', 'yyyy-MM-dd') : '', atLabel: n.at ? fmtDate_(n.at) : '' };
-  if (full) { x.content = n.content; x.link = n.link; x.edited = !!(n.editedAt && n.at && n.editedAt.getTime() - n.at.getTime() > 60000); }
+  x.photoCount = n.photos.length;
+  if (n.startAt) x.at = Utilities.formatDate(n.startAt, 'Asia/Seoul', 'yyyy-MM-dd'), x.atLabel = fmtDate_(n.startAt); // 예약 게시: 올린 날 = 게시된 날
+  if (full) { x.content = n.content; x.link = n.link; x.photos = photoOut_(n.photos); x.edited = !!(n.editedAt && n.at && n.editedAt.getTime() - Math.max(n.at.getTime(), n.startAt ? n.startAt.getTime() : 0) > 60000); }
   return x;
 }
 /** 학우 화면 순서: 중요 → 상시(마감 없음) → 마감 가까운 순. 마감된 것은 최근에 마감된 순 */
@@ -1823,7 +1954,7 @@ function sortNotices_(list) {
 }
 function visibleNotices_(full) {
   var today = ymd_(new Date());
-  return sortNotices_(readNotices_().filter(function (n) { return n.status === NOTICE_STATUS.ON; })
+  return sortNotices_(readNotices_().filter(function (n) { return n.status === NOTICE_STATUS.ON && !isScheduled_(n); })
     .map(function (n) { return publicNotice_(n, today, full); })
     .filter(function (x) { return !x.closed || !x.deadline || x.daysLeft >= -NOTICE_KEEP_DAYS_; }));
 }
@@ -1838,10 +1969,14 @@ function apiNotices_(p) {
 }
 
 function adminNotices_() {
-  var today = ymd_(new Date());
+  var today = ymd_(new Date()), reads = readReads_();
   var all = readNotices_().map(function (n) {
     var x = publicNotice_(n, today, true);
     x.status = n.status; x.author = n.author; x.hidden = n.status === NOTICE_STATUS.OFF;
+    x.scheduled = isScheduled_(n);
+    x.publishAt = n.startAt ? Utilities.formatDate(n.startAt, 'Asia/Seoul', 'yyyy-MM-dd HH:mm') : '';
+    x.publishLabel = n.startAt ? fmtYmd_(ymd_(n.startAt)) + ' ' + Utilities.formatDate(n.startAt, 'Asia/Seoul', 'HH:mm') : '';
+    x.reads = Object.keys(reads[n.id] || {}).length;
     return x;
   });
   return {
@@ -1865,27 +2000,36 @@ function cleanNotice_(p) {
   if (deadline && !/^(?:[01]\d|2[0-3]):(?:00|30)$|^23:59$/.test(time)) throw userError_('마감 시각을 다시 골라 주세요(30분 단위).');
   var link = String(p.link || '').trim();
   if (link && !safeUrl_(link)) throw userError_('링크는 https:// 로 시작하는 주소를 적어 주세요.');
+  var pub = String(p.publishAt || '').trim();
+  if (pub && !/^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):(?:00|30)$/.test(pub)) throw userError_('게시 시각을 다시 골라 주세요(30분 단위).');
+  if (pub && parseStart_(pub).getTime() <= new Date().getTime()) pub = ''; // 이미 지난 시각이면 바로 게시
+  if (pub && deadline && parseStart_(pub).getTime() >= deadlineAt_({ deadline: deadline, dueTime: time }).getTime()) throw userError_('게시 시각이 마감보다 늦어요. 다시 골라 주세요.');
   return { '분류': category, '제목': title, '내용': content, '대상': String(p.target || '').replace(/\s+/g, ' ').trim().slice(0, 40),
-    '마감일': deadline ? deadline + ' ' + time : '', '링크': link, '중요': p.important ? '중요' : '' };
+    '마감일': deadline ? deadline + ' ' + time : '', '링크': link, '중요': p.important ? '중요' : '', '게시시작': pub };
 }
 /** payload: {token, id?, category, title, content, target, deadline, link, important} — id가 없으면 새 공지 */
 function apiAdminNoticeSave_(p) {
   var admin = requireAdmin_(p);
   var v = cleanNotice_(p);
   var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  lock.waitLock(20000);
   try {
     var t = table_(SHEET.NOTICES), now = new Date(), id = String(p.id || '');
     if (id) {
       var n = readNotices_(t).filter(function (x) { return x.id === id; })[0];
       if (!n) throw userError_('공지를 찾을 수 없어요. 이미 지웠을 수 있어요.');
+      checkPhotoCount_(p, n.photos.length);
+      v['사진'] = mergePhotos_(n.photos, p.keepPhotos || n.photos, savePhotos_(p.photos, '공지 사진 폴더 ID', '공지 사진', v['제목'])).join('\n');
+      t = table_(SHEET.NOTICES);
       Object.keys(v).forEach(function (h) { t.set(n.row, h, v[h]); });
       t.set(n.row, '수정일시', now);
       if (/^ROW\d+$/.test(id)) { id = newNoticeId_(now); t.set(n.row, '공지ID', id); if (!n.at) t.set(n.row, '등록일시', now); }
     } else {
+      checkPhotoCount_(p, 0);
+      v['사진'] = savePhotos_(p.photos, '공지 사진 폴더 ID', '공지 사진', v['제목']).join('\n');
       id = newNoticeId_(now);
       v['상태'] = NOTICE_STATUS.ON; v['등록일시'] = now; v['수정일시'] = now; v['작성자'] = admin.name; v['공지ID'] = id;
-      t.append([v]);
+      table_(SHEET.NOTICES).append([v]);
     }
     SpreadsheetApp.flush();
     return { id: id, title: v['제목'], isNew: !p.id, notices: adminNotices_() };
@@ -1917,7 +2061,7 @@ function apiAdminNoticeDelete_(p) {
   lock.waitLock(15000);
   try {
     var t = table_(SHEET.NOTICES), n = findNotice_(t, p.id);
-    t.sh.deleteRow(n.row);
+    t.deleteRow(n.row);
     SpreadsheetApp.flush();
     return { id: n.id, title: n.title, notices: adminNotices_() };
   } finally { lock.releaseLock(); }
@@ -1928,16 +2072,486 @@ function apiLinks_() {
   var groups = [], idx = {};
   readLinks_().forEach(function (l) {
     if (!(l.group in idx)) { idx[l.group] = groups.length; groups.push({ group: l.group, items: [] }); }
-    groups[idx[l.group]].items.push({ name: l.name, desc: l.desc, url: l.url });
+    groups[idx[l.group]].items.push({ id: l.id, name: l.name, desc: l.desc, url: l.url, photos: photoOut_(l.photos) });
   });
   return groups;
+}
+
+// ───────────────────────── V9: 사진 보관 ─────────────────────────
+/*
+ * 공지·혜택 사진은 [설정]의 폴더 ID 폴더(없으면 처음 올릴 때 만든다)에 저장하고, 학우 화면에서 보이도록 '링크가 있는 사람 보기'로 연다.
+ * 폰에서 줄여서 올리므로(긴 변 1600~2000px) 한 장에 수백 KB다.
+ */
+var PHOTO_MAX_ = 6;
+function assetFolder_(key, folderName) {
+  var id = String(getSetting_(key) || '').trim();
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+  var f = DriveApp.createFolder(APP_NAME + ' ' + folderName);
+  setSetting_(key, f.getId());
+  return f;
+}
+function photoIds_(v) { return String(v || '').split(/[\s,]+/).filter(function (x) { return /^[A-Za-z0-9_-]{10,}$/.test(x) || /^f\d+$/.test(x); }); }
+function photoOut_(ids) { return ids.map(function (id) { return { id: id, thumb: driveThumb_(id), view: driveView_(id) }; }); }
+/** 그림 주소(data:image/…;base64) 목록 → 드라이브에 저장한 파일 ID 목록 */
+function savePhotos_(list, key, folderName, prefix) {
+  var blobs = (list || []).filter(String).map(function (d, i) {
+    var m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(d));
+    if (!m) throw userError_('사진 파일을 읽을 수 없어요. 다시 골라 주세요.');
+    if (m[3].length > 7000000) throw userError_('사진이 너무 커요. 다시 골라 주세요.');
+    return { mime: m[1], ext: m[2] === 'jpeg' ? 'jpg' : m[2], data: m[3], i: i };
+  });
+  if (!blobs.length) return [];
+  var folder = assetFolder_(key, folderName), stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMdd-HHmmss');
+  return blobs.map(function (b) {
+    var f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(b.data), b.mime, prefix + ' ' + stamp + ' ' + (b.i + 1) + '.' + b.ext));
+    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
+    return f.getId();
+  });
+}
+/** 남길 사진(keep, 기존 것 중에서만) + 새 사진. 빠진 기존 사진은 휴지통으로 */
+function mergePhotos_(old, keep, fresh) {
+  keep = (keep || []).map(String).filter(function (id) { return old.indexOf(id) >= 0; });
+  old.filter(function (id) { return keep.indexOf(id) < 0; }).forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { } });
+  var all = keep.concat(fresh);
+  if (all.length > PHOTO_MAX_) throw userError_('사진은 ' + PHOTO_MAX_ + '장까지 올릴 수 있어요.');
+  return all;
+}
+function checkPhotoCount_(p, oldCount) {
+  var n = (p.keepPhotos ? p.keepPhotos.length : oldCount || 0) + (p.photos || []).filter(String).length;
+  if (n > PHOTO_MAX_) throw userError_('사진은 ' + PHOTO_MAX_ + '장까지 올릴 수 있어요.');
+}
+
+// ───────────────────────── V9: 알림 설정 · 알림 메일 ─────────────────────────
+/*
+ * 학우마다 [알림설정] 한 줄: 반납 알림(반납 하루 전 메일), 예약 알림(강의실 예약 전날 메일).
+ * 줄이 없으면 모두 켬. 연체 안내 메일은 끌 수 없다(다음 학우를 위해).
+ */
+var PREF_KEYS_ = { rent: '반납 알림', room: '예약 알림' };
+function readPrefs_() {
+  var sh = ss_().getSheetByName(SHEET.PREFS), out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  table_(SHEET.PREFS).rows.forEach(function (o) {
+    var sid = String(o['학번']).replace(/\D/g, ''); if (!sid) return;
+    var x = { row: o.row };
+    Object.keys(PREF_KEYS_).forEach(function (k) { x[k] = String(o[PREF_KEYS_[k]]).trim() !== '끔'; });
+    out[sid] = x;
+  });
+  return out;
+}
+function prefOf_(prefs, sid) { var p = prefs[sid]; return p ? { rent: p.rent, room: p.room } : { rent: true, room: true }; }
+/** payload: {token, set?:{rent,room,notice}} → 내 알림 설정 */
+function apiPrefs_(p) {
+  var me = authUser_(p);
+  var prefs = readPrefs_(), cur = prefOf_(prefs, me.studentId);
+  if (p.set && typeof p.set === 'object') {
+    Object.keys(PREF_KEYS_).forEach(function (k) { if (typeof p.set[k] === 'boolean') cur[k] = p.set[k]; });
+    var lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      var t = table_(SHEET.PREFS), row = (readPrefs_()[me.studentId] || {}).row;
+      var vals = { '반납 알림': cur.rent ? '켬' : '끔', '예약 알림': cur.room ? '켬' : '끔', '수정일시': new Date() };
+      if (row) Object.keys(vals).forEach(function (h) { t.set(row, h, vals[h]); });
+      else { vals['학번'] = me.studentId; t.append([vals]); }
+      SpreadsheetApp.flush();
+    } finally { lock.releaseLock(); }
+  }
+  return cur;
+}
+/** 강의실 예약 전날 알림(매일 아침): 내일 예약이 있는 학우에게 한 번 */
+function roomReminders_() {
+  var t = table_(SHEET.ROOMS), rooms = readRooms_(t), prefs = readPrefs_(), tomorrow = ymd_(addDays_(new Date(), 1)), info = roomConfig_(), sent = 0;
+  rooms.forEach(function (r) {
+    if (r.date !== tomorrow || r.status !== ROOM_STATUS.OK || !r.email) return;
+    if (t.rows[r.row - 2] && t.rows[r.row - 2]['전날알림']) return;
+    if (!prefOf_(prefs, r.studentId).room) return;
+    var ok = safeMail_(r.email, '[' + APP_NAME + '] 내일 ' + info.room + ' 예약이 있어요',
+      mailBody_(r.name + '님, 내일(' + fmtYmd_(r.date) + ') ' + timeRange_(r.start, r.end) + '에 ' + info.room + ' 예약이 있어요.', [],
+        '못 쓰게 되면 바탕화면에서 미리 취소해 주세요. 다른 학우가 쓸 수 있어요.<br>쓰고 나면 강의실 사진을 올려 퇴실해 주세요.' + userLink_()));
+    if (ok) { t.set(r.row, '전날알림', new Date()); sent++; }
+  });
+  return sent;
+}
+
+// ───────────────────────── V9: 공지 읽음 ─────────────────────────
+/** payload: {token, id} — 학우가 공지를 처음 열었을 때 한 번 남긴다(관리자 화면의 '읽음 N명') */
+function apiNoticeRead_(p) {
+  var me = authUser_(p), id = String(p.id || '').slice(0, 40);
+  if (!/^N[\w-]+$/.test(id)) return { ok: true };
+  var cache = CacheService.getScriptCache(), key = 'nr_' + id + '_' + me.studentId;
+  if (cache.get(key)) return { ok: true };
+  var have = readReads_()[id];
+  if (!have || !have[me.studentId]) table_(SHEET.READS).append([{ '공지ID': id, '학번': me.studentId, '일시': new Date() }]);
+  cache.put(key, '1', 21600);
+  return { ok: true };
+}
+function readReads_() {
+  var sh = ss_().getSheetByName(SHEET.READS), out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  table_(SHEET.READS).rows.forEach(function (o) {
+    var id = String(o['공지ID']).trim(), sid = String(o['학번']).trim(); if (!id || !sid) return;
+    (out[id] = out[id] || {})[sid] = true;
+  });
+  return out;
+}
+
+// ───────────────────────── V9: 학과 일정 · 달력 ─────────────────────────
+/* 인스타그램 '이달의 캘린더' 범례와 같은 분류(색도 같게). V9 처음 분류로 적힌 줄은 가까운 것으로 읽는다 */
+var EVENT_CATEGORIES = ['공약', '정기행사', '운영', '학사', '임용/한능검'];
+var EVENT_CAT_OLD_ = { '행사': '정기행사', '시험': '학사', '방학': '학사', '학생회': '운영', '기타': '운영', '임용': '임용/한능검', '한능검': '임용/한능검' };
+function eventCat_(v) {
+  v = String(v || '').trim();
+  return EVENT_CATEGORIES.indexOf(v) >= 0 ? v : EVENT_CAT_OLD_[v] || '운영';
+}
+function readEvents_(t) {
+  var sh = ss_().getSheetByName(SHEET.EVENTS);
+  if (!t && (!sh || sh.getLastRow() < 2)) return [];
+  t = t || table_(SHEET.EVENTS);
+  return t.rows.map(function (o) {
+    var date = ymdOf_(o['날짜']), end = ymdOf_(o['끝날짜']);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end < date) end = date;
+    return { row: o.row, id: String(o['일정ID']).trim() || 'ROW' + o.row, date: date, end: end, title: String(o['제목']).trim(),
+      category: eventCat_(o['분류']),
+      desc: String(o['설명'] || '').trim(), on: String(o['사용']).trim() !== '사용 안 함', author: String(o['작성자'] || '') };
+  }).filter(function (e) { return e.title && /^\d{4}-\d{2}-\d{2}$/.test(e.date); });
+}
+function publicEvent_(e) {
+  return { id: e.id, kind: 'event', date: e.date, end: e.end, title: e.title, category: e.category, desc: e.desc,
+    label: fmtYmd_(e.date) + (e.end !== e.date ? ' ~ ' + fmtYmd_(e.end) : '') };
+}
+/** payload: {token} → 지난 한 달 ~ 앞으로 반년의 학과 일정 + 마감 있는 공지. 내 반납일·예약은 화면이 홈 정보로 더한다 */
+function apiCalendar_(p) {
+  authUser_(p);
+  var from = ymd_(addDays_(new Date(), -40)), to = ymd_(addDays_(new Date(), 200));
+  var events = readEvents_().filter(function (e) { return e.on && e.end >= from && e.date <= to; }).map(publicEvent_);
+  visibleNotices_(false).forEach(function (n) {
+    if (!n.deadline || n.deadline < from || n.deadline > to) return;
+    events.push({ id: n.id, kind: 'notice', date: n.deadline, end: n.deadline, title: n.title, category: n.category, time: n.dueTime, closed: n.closed, label: n.deadlineLabel });
+  });
+  events.sort(function (a, b) { return (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')); });
+  return { events: events, from: from, to: to, today: ymd_(new Date()), categories: EVENT_CATEGORIES, posters: postersOut_() };
+}
+function adminEvents_() {
+  var since = ymd_(addDays_(new Date(), -70));
+  return readEvents_().filter(function (e) { return e.end >= since; })
+    .sort(function (a, b) { return a.date.localeCompare(b.date); })
+    .map(function (e) { var x = publicEvent_(e); x.on = e.on; x.past = e.end < ymd_(new Date()); return x; });
+}
+/** payload: {token, id?, date, end?, title, category, desc} */
+function apiAdminEventSave_(p) {
+  var admin = requireAdmin_(p);
+  var date = String(p.date || ''), end = String(p.end || '') || date, title = String(p.title || '').replace(/\s+/g, ' ').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || ymd_(dateAt_(date, 12)) !== date) throw userError_('날짜를 골라 주세요.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end < date) throw userError_('끝나는 날은 시작하는 날과 같거나 뒤여야 해요.');
+  if (title.length < 2 || title.length > 50) throw userError_('일정 이름을 2~50자로 적어 주세요.');
+  var category = eventCat_(p.category);
+  var v = { '날짜': date, '끝날짜': end === date ? '' : end, '제목': title, '분류': category, '설명': String(p.desc || '').trim().slice(0, 300), '사용': '사용' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var t = table_(SHEET.EVENTS), id = String(p.id || '');
+    if (id) {
+      var e = readEvents_(t).filter(function (x) { return x.id === id; })[0];
+      if (!e) throw userError_('일정을 찾을 수 없어요. 새로고침해 주세요.');
+      Object.keys(v).forEach(function (h) { t.set(e.row, h, v[h]); });
+      if (/^ROW/.test(id)) { id = 'E' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + newCode_().slice(0, 3); t.set(e.row, '일정ID', id); }
+    } else {
+      id = 'E' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + newCode_().slice(0, 3);
+      v['일정ID'] = id; v['등록일시'] = new Date(); v['작성자'] = admin.name;
+      t.append([v]);
+    }
+    SpreadsheetApp.flush();
+    return { id: id, title: title, events: adminEvents_() };
+  } finally { lock.releaseLock(); }
+}
+/** 한 줄 일정 검사 → 시트에 넣을 값 */
+function cleanEvent_(x, i) {
+  var where = i == null ? '' : (i + 1) + '번째 줄: ';
+  var date = String(x.date || ''), end = String(x.end || '') || date, title = String(x.title || '').replace(/\s+/g, ' ').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || ymd_(dateAt_(date, 12)) !== date) throw userError_(where + '날짜를 읽을 수 없어요.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || ymd_(dateAt_(end, 12)) !== end || end < date) throw userError_(where + '끝나는 날은 시작하는 날과 같거나 뒤여야 해요.');
+  if (title.length < 2 || title.length > 50) throw userError_(where + '일정 이름을 2~50자로 적어 주세요.');
+  return { '날짜': date, '끝날짜': end === date ? '' : end, '제목': title, '분류': eventCat_(x.category), '설명': String(x.desc || '').trim().slice(0, 300), '사용': '사용' };
+}
+/** payload: {token, items:[{date, end, title, category}]} — 여러 일정을 한 번에(최대 60개) */
+function apiAdminEventBulk_(p) {
+  var admin = requireAdmin_(p);
+  var items = (p.items || []).slice(0, 61);
+  if (!items.length) throw userError_('넣을 일정이 없어요.');
+  if (items.length > 60) throw userError_('한 번에 60개까지 넣을 수 있어요.');
+  var rows = items.map(cleanEvent_), now = new Date(), stamp = Utilities.formatDate(now, 'Asia/Seoul', 'yyMMddHHmmss');
+  rows.forEach(function (v, i) { v['일정ID'] = 'E' + stamp + (i < 10 ? '0' : '') + i + newCode_().slice(0, 2); v['등록일시'] = now; v['작성자'] = admin.name; });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    table_(SHEET.EVENTS).append(rows);
+    SpreadsheetApp.flush();
+    return { count: rows.length, title: rows.length + '개 일정', events: adminEvents_() };
+  } finally { lock.releaseLock(); }
+}
+
+/* ── 이달의 캘린더 포스터(인스타그램에 올린 그림) ── */
+function readPosters_() {
+  var sh = ss_().getSheetByName(SHEET.POSTERS), out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  table_(SHEET.POSTERS).rows.forEach(function (o) {
+    var m = o['월'];
+    m = Object.prototype.toString.call(m) === '[object Date]' ? Utilities.formatDate(m, 'Asia/Seoul', 'yyyy-MM') : String(m).trim();
+    if (/^\d{4}-\d{2}$/.test(m)) out[m] = { row: o.row, photos: photoIds_(o['사진']), link: safeUrl_(o['링크']) };
+  });
+  return out;
+}
+function postersOut_() {
+  var P = readPosters_(), out = {};
+  Object.keys(P).forEach(function (m) { if (P[m].photos.length || P[m].link) out[m] = { photos: photoOut_(P[m].photos), link: P[m].link }; });
+  return out;
+}
+/** payload: {token, month:'2026-12', photos:[data…], keepPhotos:[id…], link} */
+function apiAdminPosterSave_(p) {
+  requireAdmin_(p);
+  var month = String(p.month || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw userError_('몇 월 포스터인지 골라 주세요.');
+  var link = String(p.link || '').trim();
+  if (link && !safeUrl_(link)) throw userError_('링크는 https:// 로 시작하는 주소를 적어 주세요.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var cur = readPosters_()[month];
+    var fresh = savePhotos_(p.photos, '캘린더 사진 폴더 ID', '이달의 캘린더', month);
+    var photos = mergePhotos_(cur ? cur.photos : [], p.keepPhotos || (cur ? cur.photos : []), fresh);
+    if (photos.length > 4) throw userError_('포스터는 4장까지 올릴 수 있어요.');
+    var t = table_(SHEET.POSTERS), v = { '월': "'" + month, '사진': photos.join('\n'), '링크': link, '등록일시': new Date() };
+    if (cur) Object.keys(v).forEach(function (h) { t.set(cur.row, h, v[h]); });
+    else t.append([v]);
+    SpreadsheetApp.flush();
+    return { title: month + ' 포스터', posters: postersOut_() };
+  } finally { lock.releaseLock(); }
+}
+function apiAdminEventDelete_(p) {
+  requireAdmin_(p);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var t = table_(SHEET.EVENTS), e = readEvents_(t).filter(function (x) { return x.id === String(p.id || ''); })[0];
+    if (!e) throw userError_('일정을 찾을 수 없어요. 이미 지웠을 수 있어요.');
+    t.deleteRow(e.row);
+    SpreadsheetApp.flush();
+    return { id: e.id, title: e.title, events: adminEvents_() };
+  } finally { lock.releaseLock(); }
+}
+
+// ───────────────────────── V9: 내 지난 기록 ─────────────────────────
+var ROOM_STATUS_LABEL_ = { '예약확정': '예약', '퇴실확인중': '퇴실 확인 중', '확인완료': '사용 완료', '원상복구 안 됨': '원상복구 안 됨', '취소': '취소' };
+/** payload: {token} → 내 대여·예약 전체 기록(최근 60개씩)과 요약 */
+function apiHistory_(p) {
+  var me = authUser_(p);
+  var rentals = readRentals_().filter(function (r) { return r.studentId === me.studentId; })
+    .sort(function (a, b) { return ((b.rentedAt && b.rentedAt.getTime()) || 0) - ((a.rentedAt && a.rentedAt.getTime()) || 0); });
+  var rooms = readRooms_().filter(function (r) { return r.studentId === me.studentId; })
+    .sort(function (a, b) { return (b.date + pad2_(b.start)).localeCompare(a.date + pad2_(a.start)); });
+  var since = semesterStart_(new Date()).getTime();
+  return {
+    rentals: rentals.slice(0, 60).map(function (r) {
+      var back = r.returnOk || r.returnReq;
+      return { itemId: r.itemId, itemName: r.itemName, status: r.status, rentedAt: r.rentedAt ? fmtDate_(r.rentedAt) : '', due: r.due ? fmtDate_(r.due) : '',
+        returnedAt: back ? fmtDate_(back) : '', late: returnedLate_(r) || (r.status === RENT_STATUS.OUT && isOverdue_(r.due)) };
+    }),
+    rooms: rooms.slice(0, 60).map(function (r) {
+      return { date: r.date, dateLabel: fmtYmd_(r.date), time: timeRange_(r.start, r.end), hours: r.end - r.start, status: r.status,
+        statusLabel: ROOM_STATUS_LABEL_[r.status] || r.status, purpose: r.purpose };
+    }),
+    summary: {
+      rentTotal: rentals.length,
+      rentTerm: rentals.filter(function (r) { return r.rentedAt && r.rentedAt.getTime() >= since; }).length,
+      lateTerm: rentals.filter(function (r) { return r.rentedAt && r.rentedAt.getTime() >= since && returnedLate_(r); }).length,
+      roomTotal: rooms.filter(function (r) { return r.status !== ROOM_STATUS.CANCEL; }).length,
+      roomHours: rooms.filter(function (r) { return r.status !== ROOM_STATUS.CANCEL; }).reduce(function (a, r) { return a + (r.end - r.start); }, 0)
+    }
+  };
+}
+
+// ───────────────────────── V9: 자주 묻는 질문 ─────────────────────────
+var FAQ_DEFAULTS = [
+  ['물품대여', '물품은 누가 빌릴 수 있나요?', '학생회비를 낸 교육학과 학우라면 누구나 빌릴 수 있어요. 납부했는데 [미납부]로 보이면 학생회에 알려 주세요.'],
+  ['물품대여', '반납은 어떻게 하나요?', '물품을 제자리에 돌려놓고 바탕화면 [물품대여 → 반납하기]를 눌러 주세요. 학생회가 확인하면 반납이 끝나요.'],
+  ['물품대여', '반납 기한을 넘기면 어떻게 되나요?', '연체 안내 메일이 가요. 이번 학기에 연체가 여러 번 쌓이면 일정 기간 대여가 정지돼요.'],
+  ['강의실', '강의실은 몇 시간까지 예약할 수 있나요?', '[강의실 예약] 화면 위쪽에 하루·한 번에 쓸 수 있는 시간이 나와요. 인원에 따라 달라요.'],
+  ['강의실', '퇴실 사진은 왜 올려야 하나요?', '다음 학우가 깨끗한 강의실을 쓸 수 있도록 원래 모습으로 돌려놓았는지 확인하려고요. 사진을 올리지 않으면 경고가 쌓여요.'],
+  ['계정', '비밀번호를 잊어버렸어요', '로그인 화면의 [비밀번호를 잊었어요]를 누르면 가입한 학교 메일로 다시 정하는 링크가 가요.'],
+  ['계정', '탈퇴하고 싶어요', '[내 정보] 맨 아래 [회원 탈퇴]에서 바로 할 수 있어요. 빌린 물품을 반납한 뒤에 탈퇴할 수 있어요.'],
+  ['기타', '건의는 익명인가요?', '기본은 익명이에요. 답변을 메일로 받고 싶으면 실명으로 보내 주세요.']
+];
+function readFaq_() {
+  var sh = ss_().getSheetByName(SHEET.FAQ);
+  if (!sh) return FAQ_DEFAULTS.map(function (r, i) { return { id: 'D' + i, category: r[0], q: r[1], a: r[2], order: i + 1, on: true, row: 0 }; });
+  if (sh.getLastRow() < 2) return [];
+  return table_(SHEET.FAQ).rows.map(function (o) {
+    return { row: o.row, id: String(o['질문ID']).trim() || 'ROW' + o.row, category: String(o['분류']).trim() || '기타', q: String(o['질문']).trim(),
+      a: String(o['답변'] || '').trim(), order: String(o['순서']).trim() === '' || isNaN(Number(o['순서'])) ? 999 : Number(o['순서']), on: String(o['사용']).trim() !== '사용 안 함' };
+  }).filter(function (x) { return x.q; }).sort(function (a, b) { return a.order - b.order || a.row - b.row; });
+}
+function seedFaq_() {
+  var ss = ss_();
+  if (ss.getSheetByName(SHEET.FAQ)) return;
+  ensureSheet_(ss, SHEET.FAQ);
+  table_(SHEET.FAQ).append(FAQ_DEFAULTS.map(function (r, i) {
+    return { '분류': r[0], '질문': r[1], '답변': r[2], '순서': i + 1, '사용': '사용', '질문ID': 'Q' + (i + 1) };
+  }));
+}
+/** 로그인 없이도 볼 수 있다(로그인 화면의 도움말에서도 쓴다) */
+function apiFaq_() {
+  return { items: readFaq_().filter(function (x) { return x.on; }).map(function (x) { return { id: x.id, category: x.category, q: x.q, a: x.a }; }),
+    contact: String(getSetting_('문의 연락처') || ''), place: location_(), org: orgName_() };
+}
+/** payload: {token, id?, category, q, a, order, on} */
+function apiAdminFaqSave_(p) {
+  requireAdmin_(p);
+  var q = String(p.q || '').replace(/\s+/g, ' ').trim(), a = String(p.a || '').replace(/\r/g, '').trim();
+  if (q.length < 4 || q.length > 80) throw userError_('질문을 4~80자로 적어 주세요.');
+  if (a.length < 2 || a.length > 1000) throw userError_('답변을 적어 주세요(1000자까지).');
+  var v = { '분류': String(p.category || '기타').trim().slice(0, 12) || '기타', '질문': q, '답변': a, '순서': p.order === '' || p.order == null || isNaN(Number(p.order)) ? 99 : Number(p.order), '사용': p.on === false ? '사용 안 함' : '사용' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    seedFaq_();
+    var t = table_(SHEET.FAQ), id = String(p.id || '');
+    if (id && !/^D\d+$/.test(id)) {
+      var x = readFaq_().filter(function (f) { return f.id === id; })[0];
+      if (!x) throw userError_('질문을 찾을 수 없어요. 새로고침해 주세요.');
+      Object.keys(v).forEach(function (h) { t.set(x.row, h, v[h]); });
+      if (/^ROW/.test(id)) { id = 'Q' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss'); t.set(x.row, '질문ID', id); }
+    } else {
+      id = 'Q' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + newCode_().slice(0, 2);
+      v['질문ID'] = id; t.append([v]);
+    }
+    SpreadsheetApp.flush();
+    return { id: id, faq: readFaq_() };
+  } finally { lock.releaseLock(); }
+}
+function apiAdminFaqDelete_(p) {
+  requireAdmin_(p);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    seedFaq_();
+    var t = table_(SHEET.FAQ), x = readFaq_().filter(function (f) { return f.id === String(p.id || ''); })[0];
+    if (!x || !x.row) throw userError_('질문을 찾을 수 없어요. 새로고침해 주세요.');
+    t.deleteRow(x.row);
+    SpreadsheetApp.flush();
+    return { id: x.id, q: x.q, faq: readFaq_() };
+  } finally { lock.releaseLock(); }
+}
+
+// ───────────────────────── V9: 혜택 관리(사진) ─────────────────────────
+/** [혜택] 모든 줄(관리자용). id는 줄 번호(L+줄). 고칠 때는 이름까지 맞는지 보고 고친다(그 사이 시트를 손으로 고쳤을 때를 대비) */
+function readLinksAll_() {
+  var sh = ss_().getSheetByName(SHEET.LINKS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return table_(SHEET.LINKS).rows.map(function (o) {
+    return { row: o.row, id: 'L' + o.row, group: String(o['묶음']).trim() || '기타', name: String(o['이름']).trim(), desc: String(o['설명']).trim(),
+      url: safeUrl_(o['링크']), on: String(o['사용']).trim() !== '사용 안 함', memo: String(o['메모'] || ''), photos: photoIds_(o['사진']) };
+  }).filter(function (x) { return x.name; });
+}
+function adminLinks_() {
+  return readLinksAll_().map(function (l) {
+    return { id: l.id, group: l.group, name: l.name, desc: l.desc, url: l.url, on: l.on, memo: l.memo, photos: photoOut_(l.photos) };
+  });
+}
+/** payload: {token, id?, name(원래 이름, 고칠 때), group, title, desc, url, on, photos:[data…], keepPhotos:[id…]} */
+function apiAdminLinkSave_(p) {
+  requireAdmin_(p);
+  var name = String(p.title || '').replace(/\s+/g, ' ').trim(), url = String(p.url || '').trim();
+  if (name.length < 2 || name.length > 40) throw userError_('이름을 2~40자로 적어 주세요.');
+  if (url && !safeUrl_(url)) throw userError_('링크는 https:// 로 시작하는 주소를 적어 주세요.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var t = table_(SHEET.LINKS), id = String(p.id || ''), cur = null;
+    if (id) {
+      cur = readLinksAll_().filter(function (l) { return l.id === id && l.name === String(p.name || ''); })[0];
+      if (!cur) throw userError_('혜택을 찾을 수 없어요. 시트가 바뀌었을 수 있으니 새로고침해 주세요.');
+    }
+    checkPhotoCount_(p, cur ? cur.photos.length : 0);
+    var fresh = savePhotos_(p.photos, '혜택 사진 폴더 ID', '혜택 사진', name);
+    var photos = cur ? mergePhotos_(cur.photos, p.keepPhotos || cur.photos, fresh) : fresh;
+    if (!url && !photos.length) throw userError_('링크나 사진 중 하나는 있어야 해요.');
+    var v = { '묶음': String(p.group || '기타').trim().slice(0, 16) || '기타', '이름': name, '설명': String(p.desc || '').trim().slice(0, 80),
+      '링크': url, '사용': p.on === false ? '사용 안 함' : '사용', '사진': photos.join('\n') };
+    if (cur) Object.keys(v).forEach(function (h) { t.set(cur.row, h, v[h]); });
+    else t.append([v]);
+    SpreadsheetApp.flush();
+    return { title: name, links: adminLinks_() };
+  } finally { lock.releaseLock(); }
+}
+function apiAdminLinkDelete_(p) {
+  requireAdmin_(p);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var t = table_(SHEET.LINKS), cur = readLinksAll_().filter(function (l) { return l.id === String(p.id || '') && l.name === String(p.name || ''); })[0];
+    if (!cur) throw userError_('혜택을 찾을 수 없어요. 새로고침해 주세요.');
+    mergePhotos_(cur.photos, [], []);
+    t.deleteRow(cur.row);
+    SpreadsheetApp.flush();
+    return { title: cur.name, links: adminLinks_() };
+  } finally { lock.releaseLock(); }
+}
+
+// ───────────────────────── V9: 운영 통계 ─────────────────────────
+/** payload: {token, from?, to?} (yyyy-MM-dd, 기본: 이번 학기 시작 ~ 오늘) → 요약과 CSV로 내려받을 원자료 */
+function apiAdminStats_(p) {
+  requireAdmin_(p);
+  var today = ymd_(new Date());
+  var from = /^\d{4}-\d{2}-\d{2}$/.test(p.from || '') ? p.from : ymd_(semesterStart_(new Date()));
+  var to = /^\d{4}-\d{2}-\d{2}$/.test(p.to || '') ? p.to : today;
+  if (to < from) throw userError_('끝 날짜가 시작 날짜보다 앞이에요.');
+  var inR = function (d) { var y = d ? ymd_(d) : ''; return y && y >= from && y <= to; };
+  var count = function (list, key) { var m = {}; list.forEach(function (x) { var k = key(x); m[k] = (m[k] || 0) + 1; }); return m; };
+  var top = function (m, n) { return Object.keys(m).map(function (k) { return { name: k, n: m[k] }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, n || 10); };
+
+  var rentals = readRentals_().filter(function (r) { return inR(r.rentedAt); });
+  var rooms = readRooms_().filter(function (r) { return r.date >= from && r.date <= to; });
+  var used = rooms.filter(function (r) { return r.status !== ROOM_STATUS.CANCEL; });
+  var byHour = []; for (var h = 0; h < 24; h++) byHour.push(0);
+  var byWday = [0, 0, 0, 0, 0, 0, 0];
+  used.forEach(function (r) { for (var x = r.start; x < r.end; x++) byHour[x] = (byHour[x] || 0) + 1; byWday[dateAt_(r.date, 12).getDay()] += r.end - r.start; });
+  var sugs = readSuggestions_().filter(function (s) { return inR(s.at); });
+  var users = readUsers_();
+  var reads = readReads_();
+  var notices = readNotices_().filter(function (n) { return inR(n.at); });
+  var month = function (d) { return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM'); };
+  return {
+    from: from, to: to,
+    rent: { total: rentals.length, people: Object.keys(count(rentals, function (r) { return r.studentId; })).length,
+      late: rentals.filter(function (r) { return returnedLate_(r) || (r.status === RENT_STATUS.OUT && isOverdue_(r.due)); }).length,
+      lost: rentals.filter(function (r) { return r.status === RENT_STATUS.LOST; }).length,
+      topItems: top(count(rentals, function (r) { return r.itemName + ' (' + r.itemId + ')'; }), 10),
+      byType: top(count(rentals, function (r) { return r.type || '기타'; }), 5),
+      byMonth: top(count(rentals, function (r) { return month(r.rentedAt); }), 24).sort(function (a, b) { return a.name.localeCompare(b.name); }) },
+    room: { total: used.length, hours: used.reduce(function (a, r) { return a + (r.end - r.start); }, 0),
+      people: Object.keys(count(used, function (r) { return r.studentId; })).length,
+      cancel: rooms.length - used.length, warn: used.filter(function (r) { return r.status === ROOM_STATUS.WARN; }).length,
+      noPhoto: used.filter(isNoPhoto_).length, byHour: byHour, byWday: byWday },
+    sug: { total: sugs.length, done: sugs.filter(function (s) { return s.status === SUGGEST_STATUS.DONE; }).length,
+      byCategory: top(count(sugs, function (s) { return s.category; }), 10) },
+    members: { total: users.length, joined: users.filter(function (u) { return inR(toDate_(u.joined)); }).length },
+    notice: { total: notices.length, reads: notices.map(function (n) { return { title: n.title, n: Object.keys(reads[n.id] || {}).length }; })
+      .sort(function (a, b) { return b.n - a.n; }).slice(0, 10) },
+    raw: {
+      rentals: rentals.map(function (r) {
+        var back = r.returnOk || r.returnReq;
+        return [Utilities.formatDate(r.rentedAt, 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), r.itemId, r.itemName, r.type, r.name, r.studentId, r.status,
+          r.due ? ymd_(r.due) : '', back ? Utilities.formatDate(back, 'Asia/Seoul', 'yyyy-MM-dd HH:mm') : '', returnedLate_(r) ? '연체 반납' : ''];
+      }),
+      rooms: rooms.map(function (r) { return [r.date, timeRange_(r.start, r.end), r.end - r.start, r.people, r.name, r.studentId, r.status, r.purpose]; })
+    }
+  };
 }
 
 // ───────────────────────── 매일 알림 ─────────────────────────
 /** 매일 아침 9시 트리거. 반납 안내(내일까지·오늘까지) → 연체 안내 → 관리자 요약 */
 function dailyJob() {
-  settingsCache_ = null;
-  var rt = table_(SHEET.RENTALS), rentals = readRentals_(rt);
+  settingsCache_ = null; tableMemo_ = {};
+  var rt = table_(SHEET.RENTALS), rentals = readRentals_(rt), prefs = readPrefs_();
   var today = startOfDay_(new Date());
   var tomorrow = addDays_(today, 1);
   var overdue = [], pending = [];
@@ -1948,7 +2562,7 @@ function dailyJob() {
     var dueDay = startOfDay_(r.due).getTime();
     // 내일이 기한이면 '내일까지', 오늘이 기한인데 어제 이전에 빌렸으면(익일 반납 등) '오늘까지'
     var when = dueDay === tomorrow.getTime() ? '내일' : (dueDay === today.getTime() && r.rentedAt && r.rentedAt < today ? '오늘' : '');
-    if (when && !r.dueNotice) {
+    if (when && !r.dueNotice && prefOf_(prefs, r.studentId).rent) {
       safeMail_(r.email, '[' + APP_NAME + '] ' + when + '까지 반납해 주세요',
         mailBody_(r.name + '님, ' + r.itemName + '(' + r.itemId + ') 반납 기한이 ' + when + '(' + fmtDate_(r.due) + ') 23:59예요.', [],
           (location_() || '제자리') + '에 돌려놓고 바탕화면에서 [반납하기]를 눌러 주세요.' + userLink_()));
@@ -1984,6 +2598,41 @@ function dailyJob() {
   }
   SpreadsheetApp.flush();
   cleanMailSkips_();
+  try { roomReminders_(); } catch (e) { console.error('예약 전날 알림 실패: ' + e); }
+  try { weeklyBackup_(); } catch (e) { console.error('백업 실패: ' + e); }
+}
+
+/*
+ * 운영 시트 자동 백업: 일주일에 한 번 시트 사본을 드라이브 '바탕화면 백업' 폴더에 만든다. 최근 BACKUP_KEEP_개만 남긴다.
+ * 사본에도 개인정보가 있으니 폴더는 공유하지 않는다(만들 때 비공개). 사본에 함께 복사되는 스크립트는 트리거가 없어 저절로 돌지 않는다.
+ * 되살릴 때: 백업 폴더의 사본을 열어 필요한 시트를 복사해 운영 시트에 붙인다(docs/운영안내.md 참고).
+ */
+var BACKUP_KEEP_ = 8, BACKUP_EVERY_DAYS_ = 7;
+function backupFolder_() {
+  var id = String(getSetting_('백업 폴더 ID') || '').trim();
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+  var f = DriveApp.createFolder(APP_NAME + ' 백업');
+  setSetting_('백업 폴더 ID', f.getId());
+  return f;
+}
+function weeklyBackup_(force) {
+  var props = PropertiesService.getScriptProperties();
+  var last = Number(props.getProperty('last_backup') || 0);
+  if (!force && Date.now() - last < (BACKUP_EVERY_DAYS_ - 0.5) * 86400000) return null;
+  var folder = backupFolder_();
+  var copy = DriveApp.getFileById(ss_().getId()).makeCopy(APP_NAME + ' 백업 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), folder);
+  props.setProperty('last_backup', String(Date.now()));
+  var files = [], it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  files.sort(function (a, b) { return b.getDateCreated().getTime() - a.getDateCreated().getTime(); })
+    .slice(BACKUP_KEEP_).forEach(function (f) { try { f.setTrashed(true); } catch (e) { } });
+  return copy.getId();
+}
+/** 시트 메뉴에서: 지금 바로 백업 */
+function backupNow() {
+  var id = weeklyBackup_(true);
+  try { SpreadsheetApp.getUi().alert('백업했어요. 드라이브의 "' + APP_NAME + ' 백업" 폴더를 확인해 주세요.'); } catch (e) { }
+  return id;
 }
 /** '못 보낸 메일 수'는 날짜마다 속성 하나를 쓴다. 일주일 지난 것은 지운다(속성이 끝없이 쌓이지 않게). */
 function cleanMailSkips_() {
@@ -2008,6 +2657,10 @@ function onOpen() {
     .addSeparator()
     .addItem('주소 보기 (API · 웹앱)', 'showAppUrl')
     .addItem('지금 알림 보내기 (테스트)', 'dailyJob')
+    .addItem('지금 백업하기', 'backupNow')
+    .addSeparator()
+    .addItem('시트 정리 (순서·숨기기)', 'arrangeSheets')
+    .addItem('숨긴 시트 보기', 'showHiddenSheets')
     .addToUi();
 }
 
@@ -2050,7 +2703,31 @@ function dressSheet_(sh, name) {
     if (c) sh.getRange(1, c).setFontWeight('bold').setBackground(edit.indexOf(h) >= 0 ? COLOR_.edit : COLOR_.app);
   });
   sh.setFrozenRows(1);
-  sh.setTabColor(INPUT_SHEETS.indexOf(name) >= 0 ? COLOR_.input : COLOR_.record);
+  sh.setTabColor(EDIT_TABS_.indexOf(name) >= 0 ? COLOR_.input : COLOR_.record);
+}
+
+/** 탭 순서·색을 정리하고, 앱이 알아서 쓰는 시트는 숨긴다(지우지 않는다) */
+function arrangeSheets_(ss) {
+  ss = ss || ss_();
+  SHEET_ORDER.forEach(function (name, i) {
+    var sh = ss.getSheetByName(name); if (!sh) return;
+    try { if (sh.isSheetHidden && sh.isSheetHidden()) sh.showSheet(); } catch (e) { }
+    if (ss.moveActiveSheet) { ss.setActiveSheet(sh); ss.moveActiveSheet(i + 1); }
+    try { sh.setTabColor(EDIT_TABS_.indexOf(name) >= 0 ? COLOR_.input : COLOR_.record); } catch (e) { }
+  });
+  var first = ss.getSheetByName(SHEET.SETTINGS); if (first) ss.setActiveSheet(first);
+  HIDDEN_SHEETS_.forEach(function (name) { var sh = ss.getSheetByName(name); if (sh) { try { sh.hideSheet(); } catch (e) { } } });
+}
+/** 시트 메뉴: 시트 정리(순서·색·숨기기) */
+function arrangeSheets() {
+  arrangeSheets_();
+  try { SpreadsheetApp.getUi().alert('시트를 정리했어요.\n\n앞쪽(진한 색): 학생회가 직접 고치는 시트\n뒤쪽(연한 색): 앱이 쌓는 기록\n앱이 알아서 쓰는 시트 ' + HIDDEN_SHEETS_.length + '개는 숨겼어요. [숨긴 시트 보기]로 다시 볼 수 있어요.'); } catch (e) { }
+}
+/** 시트 메뉴: 숨긴 시트 보기 */
+function showHiddenSheets() {
+  var ss = ss_();
+  HIDDEN_SHEETS_.forEach(function (name) { var sh = ss.getSheetByName(name); if (sh) { try { sh.showSheet(); } catch (e) { } } });
+  try { SpreadsheetApp.getUi().alert('숨긴 시트 ' + HIDDEN_SHEETS_.length + '개를 보이게 했어요(' + HIDDEN_SHEETS_.join(', ') + ').\n다 보면 [시트 정리]로 다시 숨길 수 있어요.'); } catch (e) { }
 }
 
 /** 새로 설치할 때 한 번. 이미 있는 시트와 데이터는 지우지 않는다. */
@@ -2078,6 +2755,7 @@ function setup() {
   st.setFrozenRows(1); st.setTabColor(COLOR_.input);
   settingsCache_ = null;
 
+  seedFaq_(); // [자주묻는질문]이 없으면 기본 질문을 채워 만든다
   SHEET_ORDER.slice(1).forEach(function (name) { var sh = ensureSheet_(ss, name); dressSheet_(sh, name); });
 
   // [물품]
@@ -2164,11 +2842,7 @@ function setup() {
 
   Object.keys(CF_).forEach(function (n) { ss.getSheetByName(n).setConditionalFormatRules(CF_[n]); });
 
-  // 탭 순서: 학생회가 채우는 시트 → 기록 시트
-  SHEET_ORDER.forEach(function (name, i) {
-    var sh = ss.getSheetByName(name);
-    if (sh && ss.moveActiveSheet) { ss.setActiveSheet(sh); ss.moveActiveSheet(i + 1); }
-  });
+  arrangeSheets_(ss);
 
   ensurePhotoFolders_();
 
