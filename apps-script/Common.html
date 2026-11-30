@@ -41,7 +41,7 @@ function call(name, payload) {
       try { return JSON.parse(text); } catch (e) { throw new Error('서버 응답을 읽을 수 없어요. 잠시 뒤 다시 시도해 주세요.'); }
     });
   }, function (err) {
-    if (err && err.name === 'AbortError') throw new Error('응답이 늦어요. 다시 시도해 주세요.');
+    if (err && err.name === 'AbortError') throw new Error('응답이 늦어요. 이미 처리됐을 수 있으니 목록을 확인한 뒤 다시 시도해 주세요.');
     throw new Error('연결이 불안정해요. 다시 시도해 주세요.');
   }).then(function (r) { if (timer) clearTimeout(timer); return done(r); },
     function (e) { if (timer) clearTimeout(timer); throw e; });
@@ -79,9 +79,16 @@ function reduceMotion() { return !!(window.matchMedia && matchMedia('(prefers-re
 var OVERLAYS = [];
 function openOverlay(m, onClose) {
   m._onClose = onClose || null;
+  m._returnFocus = document.activeElement;
   OVERLAYS.push(m);
   document.body.appendChild(m);
   document.body.classList.add('locked');
+  // 키보드·화면 읽기 사용자: 창이 열리면 창 안으로 초점을 옮긴다(입력칸이 있으면 입력칸, 없으면 첫 버튼)
+  setTimeout(function () {
+    if (!m.parentNode) return;
+    var f = m.querySelector('input:not([type=hidden]):not(.hide),textarea,select') || m.querySelector('button,[href],[tabindex]');
+    if (f && !(f.tagName === 'INPUT' && matchMedia('(pointer: coarse)').matches)) { try { f.focus({ preventScroll: true }); } catch (e) { } }
+  }, 60);
   return m;
 }
 /* 창(overlay)을 바로 지우지 않고 살짝 내려가며 사라지게 */
@@ -92,11 +99,26 @@ function closeOverlay(m) {
   if (m.id) m.removeAttribute('id');
   var cb = m._onClose; m._onClose = null;
   if (cb) cb();
+  var back = m._returnFocus; m._returnFocus = null;
+  if (back && back.focus && document.contains(back)) { try { back.focus({ preventScroll: true }); } catch (e) { } }
   if (reduceMotion()) return m.remove();
   m.classList.add('closing'); m.style.pointerEvents = 'none';
   setTimeout(function () { m.remove(); }, 200);
 }
 function closeTopOverlay() { var m = OVERLAYS[OVERLAYS.length - 1]; if (!m) return false; closeOverlay(m); return true; }
+/* Esc로 맨 위 창 닫기, Tab은 창 안에서만 돈다 */
+document.addEventListener('keydown', function (e) {
+  var m = OVERLAYS[OVERLAYS.length - 1]; if (!m) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeOverlay(m); return; }
+  if (e.key !== 'Tab') return;
+  var list = Array.prototype.filter.call(m.querySelectorAll('button,[href],input,textarea,select,[tabindex]:not([tabindex="-1"])'),
+    function (x) { return !x.disabled && x.offsetParent !== null; });
+  if (!list.length) return;
+  var first = list[0], last = list[list.length - 1];
+  if (!m.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 
 /*
  * 휴대폰 '뒤로'(안드로이드 뒤로 버튼·아이폰 밀어서 뒤로)를 앱 안의 뒤로로 쓴다.

@@ -241,6 +241,56 @@ console.log('\n■ 매일 알림');
   t('dailyJob이 오류 없이 돌고, 오래된 "못 보낸 메일" 기록을 지운다', () => { e.ctx.dailyJob(); yes(!('mail_skip_2020-01-01' in e.props)); });
 }
 
+console.log('\n■ V9 보안: 비밀번호 · 로그인 유지 · 탈퇴 · 중복 건의 · 백업');
+{
+  const e = createEnv({ quiet: true });
+  const tok = e.signup('20260002', '이학우', 'b@kookmin.ac.kr');
+  const userRow = () => e.rows('회원').find(r => String(r['학번']) === '20260002');
+  t('새 비밀번호는 시트에 없는 비밀 값을 섞은 v2 형식으로 저장된다', () => yes(/^v2\$/.test(userRow()['비밀번호(암호화)'])));
+  t('V8 형식 비밀번호도 로그인되고, 로그인하면 v2로 바뀐다', () => {
+    const row = e.sheets['회원'].data.find(r => String(r[0]) === '20260002'), hc = e.H['회원'].indexOf('비밀번호(암호화)'), sc = e.H['회원'].indexOf('솔트');
+    row[hc] = e.ctx.legacyHash_('123456', row[sc]);
+    yes(e.ok('login', { studentId: '20260002', password: '123456' }).token);
+    yes(/^v2\$/.test(userRow()['비밀번호(암호화)']));
+    err(e.api('login', { studentId: '20260002', password: '654321' }), /맞지 않아요/);
+  });
+  t('토큰에 발급일이 들어가고, 180일이 지난 토큰은 거절된다', () => {
+    eq(tok.split('.').length, 4);
+    const p = tok.split('.'), body = p[0] + '.' + p[1] + '.' + (Number(p[2]) - 181);
+    err(e.api('me', { token: body + '.' + e.ctx.sign_(body) }), /로그인/);
+  });
+  t('V8 토큰(발급일 없음)도 받고, 앱을 열면 새 토큰을 준다', () => {
+    const u = e.ctx.findUser_('20260002'), b = u.studentId + '.' + u.ver, old = b + '.' + e.ctx.sign_(b);
+    yes(e.ok('me', { token: old }).studentId);
+    eq(e.ok('home', { token: old }).token.split('.').length, 4);
+    eq(e.ok('home', { token: tok }).token, undefined, '막 받은 토큰은 바꾸지 않는다');
+  });
+  t('같은 건의를 연달아 보내면 한 번만 접수된다', () => {
+    const a = e.ok('suggest', { token: tok, category: '기타', content: '복사기가 고장났어요', anonymous: true });
+    const b = e.ok('suggest', { token: tok, category: '기타', content: '복사기가 고장났어요', anonymous: true });
+    eq(a.code, b.code); eq(e.rows('건의').length, 1);
+  });
+  t('빌린 물품이 있으면 탈퇴할 수 없고, 비밀번호가 틀려도 안 된다', () => {
+    err(e.api('withdraw', { token: tok, password: '000000' }), /맞지 않아요/);
+    e.add('대여기록', { '상태': '대여중', '물품번호': 'B-1', '품목': '책', '이름': '이학우', '학번': '20260002', '대여ID': 'R1' });
+    err(e.api('withdraw', { token: tok, password: '123456' }), /반납/);
+    e.sheets['대여기록'].data.pop();
+  });
+  t('탈퇴하면 회원 줄이 지워지고 토큰도 무효가 된다', () => {
+    delete e.cache['lgf_20260002'];
+    e.ok('withdraw', { token: tok, password: '123456' });
+    eq(e.rows('회원').length, 0); err(e.api('me', { token: tok }), /로그인/);
+  });
+  t('백업은 일주일에 한 번 만들고, 8개까지만 남긴다', () => {
+    yes(e.ctx.weeklyBackup_());
+    eq(e.ctx.weeklyBackup_(), null, '일주일 안에는 다시 만들지 않는다');
+    for (let i = 0; i < 10; i++) e.ctx.weeklyBackup_(true);
+    const fid = e.ctx.getSetting_('백업 폴더 ID'); yes(fid, '백업 폴더 ID가 [설정]에 남는다');
+    eq(Object.values(e.files).filter(f => f.folderId === fid && !f.trashed).length, 8);
+  });
+  t('화면을 다른 사이트에 넣지 못하게 한다(ALLOWALL을 쓰지 않는다)', () => yes(!/XFrameOptionsMode\.ALLOWALL/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8'))));
+}
+
 console.log('\n■ 화면 파일 짝 맞춤');
 {
   const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..');

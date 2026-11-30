@@ -31,6 +31,11 @@ function saveLogin(token, user, keep) {
   } catch (e) { }
   store.set('user', user);
 }
+/* 서버가 새로 준 토큰으로 바꾼다(로그인 유지 기간 연장). 원래 저장하던 곳(이 기기·이 탭)을 그대로 쓴다 */
+function renewToken(token) {
+  S.token = token;
+  try { (localStorage.getItem('bth_token') ? localStorage : sessionStorage).setItem('bth_token', token); } catch (e) { }
+}
 function clearLogin() {
   S.token = ''; S.me = { studentId: '', name: '', phone: '', email: '', member: false };
   try { ['bth_token', 'bth_user', 'bth_home'].forEach(function (k) { localStorage.removeItem(k); }); sessionStorage.removeItem('bth_token'); } catch (e) { }
@@ -648,6 +653,7 @@ function refreshHome() {
     S.home = h; S.homeAt = Date.now(); S.homeMut = start;
     if (S.cat && h.rentMine) S.cat.mine = h.rentMine;
     if (h.me) { S.me = h.me; store.set('user', h.me); }
+    if (h.token) renewToken(h.token);
     if (h.orgName && h.orgName !== ORG) { ORG = h.orgName; store.set('org', ORG); }
     var keep = Object.assign({}, h); store.set('home', keep);
     if (stack[stack.length - 1] !== 'home') return;
@@ -1221,7 +1227,7 @@ Object.assign(VIEWS, {
       '<details class="consent-more"><summary>자세히 보기</summary><table>' +
       '<tr><th>수집 항목</th><td>학번, 이름, 이메일, 전화번호, 비밀번호(암호화해 저장)</td></tr>' +
       '<tr><th>이용 목적</th><td>본인 확인과 로그인, 학생회비 납부 여부 확인, 물품대여·강의실 예약 관리, 반납·예약·건의 안내 메일, 비밀번호 재설정</td></tr>' +
-      '<tr><th>보관 기간</th><td>탈퇴를 요청하거나 졸업할 때까지. 회원 탈퇴는 학생회에 요청하면 바로 처리해요</td></tr>' +
+      '<tr><th>보관 기간</th><td>탈퇴하거나 졸업할 때까지. 탈퇴는 [내 정보]에서 바로 할 수 있어요. 대여·예약 기록은 물품 관리를 위해 남고, 일주일마다 만드는 시트 백업에는 최대 8주 동안 남아요</td></tr>' +
       '<tr><th>보관 곳</th><td>교육학과 학생회 \'바탕\' 공용 구글 계정의 시트(학생회 임원만 열람)</td></tr>' +
       '</table></details></div>' +
       bottom('<button class="btn primary" id="signupBtn" onclick="doSignup(this)">가입하기</button>');
@@ -1259,10 +1265,31 @@ Object.assign(VIEWS, {
       '<label class="field"><span>전화번호</span><input id="p_phone" inputmode="tel" value="' + esc(m.phone) + '"></label>' +
       '<button class="btn soft" onclick="saveProfile(this)">연락처 저장</button>' +
       '<div class="row" style="margin-top:12px"><button class="btn line" onclick="pwByMail(this)">비밀번호 바꾸기</button><button class="btn line" onclick="logout()">로그아웃</button></div>' +
-      '<p class="foot">학번·이름을 바꾸려면 학생회에 문의해 주세요</p>';
+      '<p class="foot">학번·이름을 바꾸려면 학생회에 문의해 주세요</p>' +
+      '<p class="foot" style="margin-top:4px"><button class="linkish" onclick="openWithdraw()">회원 탈퇴</button></p>';
   }
 });
 
+/* 회원 탈퇴: 비밀번호를 한 번 더 받는다 */
+function openWithdraw() {
+  var m = document.createElement('div'); m.className = 'overlay';
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="wdT"><b id="wdT" style="font-size:19px;display:block">바탕화면에서 탈퇴할까요?</b>' +
+    '<p class="lead" style="margin:8px 0 0">회원 정보(이름·이메일·전화번호·비밀번호)가 바로 지워져요. 다시 쓰려면 새로 가입해야 해요. 빌린 물품이 있으면 반납한 뒤에 탈퇴할 수 있어요.</p>' +
+    '<label class="field" style="margin-top:14px"><span>비밀번호 6자리</span><input id="wd_pw" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" oninput="digitsOnly(this,6)"></label>' +
+    '<div class="row" style="margin-top:16px"><button class="btn soft" onclick="closeOverlay(this.closest(\'.overlay\'))">그만두기</button><button class="btn danger" onclick="doWithdraw(this)">탈퇴하기</button></div></div>';
+  m.onclick = function (e) { if (e.target === m) closeOverlay(m); };
+  openOverlay(m);
+}
+function doWithdraw(btn) {
+  var pw = $('#wd_pw').value;
+  if (pw.length !== 6) { toast('비밀번호 6자리를 적어 주세요'); return $('#wd_pw').focus(); }
+  busy(btn, true);
+  call('withdraw', { password: pw }).then(function () {
+    closeTopOverlay();
+    try { ['bth_codes', 'bth_seenAns', 'bth_ntSeen', 'bth_lastSid'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
+    clearLogin(); stack = []; go('login'); toast('탈퇴했어요. 그동안 고마웠어요');
+  }).catch(function (e) { busy(btn, false); toast(e.message); });
+}
 function arrive(msg) {
   stack = []; go('home');
   document.body.classList.add('arrive'); setTimeout(function () { document.body.classList.remove('arrive'); }, 900);

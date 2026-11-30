@@ -100,7 +100,8 @@ var SETTING_DEFAULTS = [
   ['관리자 즉시 알림', '사용', '사용 안 함이면 반납·신고·퇴실·건의 알림을 아침 요약 한 통으로만 받아요'],
   ['■ 건드리지 않는 값', null, '초기 설정이 채워요'],
   ['원본 사진 폴더 ID', '', '이 폴더에 강의실 원본 사진을 올리면 퇴실 화면에 보여요'],
-  ['퇴실 사진 폴더 ID', '', '학우가 올린 퇴실 사진이 쌓여요']
+  ['퇴실 사진 폴더 ID', '', '학우가 올린 퇴실 사진이 쌓여요'],
+  ['백업 폴더 ID', '', '일주일에 한 번 이 시트의 사본이 쌓여요(최근 8개). 사본에도 개인정보가 있으니 공유하지 마세요']
 ];
 
 /** [혜택] 시트의 처음 내용. 메모에 '확인 필요'가 있는 링크는 학생회가 한번 눌러 보고 지우면 된다. */
@@ -130,7 +131,7 @@ function doGet(e) {
   return HtmlService.createTemplateFromFile(page).evaluate()
     .setTitle(page === 'Admin' ? APP_NAME + ' 관리자' : APP_NAME)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT); // 다른 사이트가 이 화면을 몰래 감싸 보이지 못하게 한다
 }
 
 /** Apps Script HTML 안에서 다른 HTML 파일을 끼워 넣을 때 쓴다: <?!= include('Styles') ?> */
@@ -150,7 +151,7 @@ function json_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)
 function api(name, payload) {
   var routes = {
     home: apiHome_, signup: apiSignup_, login: apiLogin_, me: apiMe_, updateProfile: apiUpdateProfile_,
-    forgot: apiForgot_, resetPw: apiResetPw_,
+    forgot: apiForgot_, resetPw: apiResetPw_, withdraw: apiWithdraw_,
     catalog: apiCatalog_, rent: apiRent_, mine: apiMine_, requestReturn: apiRequestReturn_,
     roomInfo: apiRoomInfo_, roomBook: apiRoomBook_, roomMine: apiRoomMine_, roomCancel: apiRoomCancel_, roomCheckout: apiRoomCheckout_,
     suggest: apiSuggest_, suggestStatus: apiSuggestStatus_, links: apiLinks_, notices: apiNotices_,
@@ -164,6 +165,7 @@ function api(name, payload) {
     adminNoticeSave: apiAdminNoticeSave_, adminNoticeStatus: apiAdminNoticeStatus_, adminNoticeDelete: apiAdminNoticeDelete_
   };
   settingsCache_ = null; // 요청마다 [설정]을 새로 읽는다
+  tableMemo_ = {};      // 시트도 요청마다 새로 읽는다(한 요청 안에서는 한 번만)
   currentAdmin_ = null;
   try {
     if (!Object.prototype.hasOwnProperty.call(routes, name)) throw userError_('알 수 없는 요청입니다.');
@@ -182,7 +184,14 @@ function api(name, payload) {
  * 시트 전체를 한 번에 읽고, 1행의 열 이름으로 칸 위치를 찾는다.
  * rows: [{row: 시트 줄 번호, '열 이름': 값, ...}], set(줄, 열 이름, 값), append([{열 이름: 값}])
  */
+var tableMemo_ = {};
 function table_(name) {
+  if (tableMemo_[name]) return tableMemo_[name];
+  var t = readTable_(name);
+  tableMemo_[name] = t;
+  return t;
+}
+function readTable_(name) {
   var sh = sheet_(name), headers = HEADERS[name];
   var last = sh.getLastRow(), width = Math.max(sh.getLastColumn(), 1);
   var vals = last ? sh.getRange(1, 1, last, width).getValues() : [];
@@ -201,9 +210,11 @@ function table_(name) {
       headers.forEach(function (h) { o[h] = r[col[h] - 1]; });
       return o;
     }),
-    set: function (row, h, v) { sh.getRange(row, col[h]).setValue(safeCell_(v)); },
+    deleteRow: function (row) { delete tableMemo_[name]; sh.deleteRow(row); },
+    set: function (row, h, v) { delete tableMemo_[name]; sh.getRange(row, col[h]).setValue(safeCell_(v)); },
     append: function (objs) {
       if (!objs.length) return;
+      delete tableMemo_[name];
       var arr = objs.map(function (o) {
         var a = []; for (var k = 0; k < W; k++) a.push('');
         Object.keys(o).forEach(function (h) { if (!col[h]) throw new Error('없는 열: ' + h); a[col[h] - 1] = safeCell_(o[h]); });
@@ -269,6 +280,8 @@ function setSetting_(key, value) {
   for (var i = 0; i < keys.length; i++) {
     if (String(keys[i][0]).trim() === key) { sh.getRange(i + 2, 2).setValue(value); settingsCache_ = null; return; }
   }
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setValues([[key, value, '앱이 채운 값이에요']]); // 없던 항목이면 맨 아래에 붙인다
+  settingsCache_ = null;
 }
 function isOn_(key) { return String(getSetting_(key)).trim() !== '사용 안 함'; }
 function num_(key, d) { var v = Number(getSetting_(key)); return isFinite(v) && String(getSetting_(key)).trim() !== '' ? v : d; }
@@ -403,6 +416,7 @@ function apiHome_(p) {
   };
   if (me) {
     out.me = profile_(me);
+    if (tokenAge_(p) > TOKEN_REFRESH_DAYS_) out.token = makeToken_(me); // 로그인 유지 기간 연장
     out.rentMine = out.me.member ? mineOf_(me.studentId, readRentals_()) : [];
     out.roomMine = roomMineOf_(me.studentId, rooms);
     var want = (p.codes || []).slice(0, 20).map(function (c) { return String(c).replace(/[^A-Za-z0-9]/g, '').toUpperCase(); });
@@ -423,10 +437,29 @@ var PW_RE = /^\d{6}$/;
 var SID_RE = /^\d{8}$/;
 
 function bytesToB64_(b) { return Utilities.base64EncodeWebSafe(b).replace(/=+$/, ''); }
-function hashPw_(pw, salt) {
+function legacyHash_(pw, salt) {
   var h = salt + ':' + pw;
   for (var i = 0; i < 300; i++) h = bytesToB64_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + ':' + salt, Utilities.Charset.UTF_8));
   return h;
+}
+/*
+ * V9: 비밀번호는 숫자 6자리라 시트가 통째로 새면 해시만으로도 금방 풀린다.
+ * 그래서 시트에 없는 비밀 값(스크립트 속성 PW_PEPPER)을 한 번 더 섞어 'v2$…'로 저장한다. 시트만 새어서는 풀 수 없다.
+ * 예전 형식(앞에 v2$ 없음)은 로그인에 성공하는 순간 새 형식으로 바꿔 둔다. PW_PEPPER를 지우면 모든 비밀번호가 안 맞게 되니 지우지 않는다.
+ */
+function pepper_() {
+  var p = PropertiesService.getScriptProperties();
+  var s = p.getProperty('PW_PEPPER');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('PW_PEPPER', s); }
+  return s;
+}
+function pepperHash_(legacy) { return 'v2$' + bytesToB64_(Utilities.computeHmacSha256Signature(legacy, pepper_())); }
+function hashPw_(pw, salt) { return pepperHash_(legacyHash_(pw, salt)); }
+/** 저장된 해시와 맞는지. 예전 형식이면 upgraded에 새 해시를 담아 돌려준다 */
+function verifyPw_(pw, u) {
+  var legacy = legacyHash_(String(pw || ''), u.salt);
+  if (u.hash.indexOf('v2$') === 0) return { ok: pepperHash_(legacy) === u.hash };
+  return legacy === u.hash ? { ok: true, upgraded: pepperHash_(legacy) } : { ok: false };
 }
 function sessionSecret_() {
   var p = PropertiesService.getScriptProperties();
@@ -435,14 +468,27 @@ function sessionSecret_() {
   return s;
 }
 function sign_(text) { return bytesToB64_(Utilities.computeHmacSha256Signature(text, sessionSecret_())); }
-function makeToken_(u) { var b = u.studentId + '.' + u.ver; return b + '.' + sign_(b); }
+/*
+ * 토큰: "학번.세션버전.발급일(일 단위 숫자).서명". 발급 뒤 TOKEN_DAYS_일이 지나면 다시 로그인해야 한다.
+ * 앱을 열 때(home) 7일 넘은 토큰은 새로 바꿔 주므로, 자주 쓰는 학우는 로그인이 풀리지 않는다.
+ * V8까지의 토큰(발급일 없음)도 받아 주되, 다음에 앱을 열 때 새 토큰으로 바꾼다.
+ */
+var TOKEN_DAYS_ = 180, TOKEN_REFRESH_DAYS_ = 7;
+function dayNo_(d) { return Math.floor((d || new Date()).getTime() / 86400000); }
+function makeToken_(u) { var b = u.studentId + '.' + u.ver + '.' + dayNo_(); return b + '.' + sign_(b); }
+function tokenAge_(p) {
+  var t = String((p && p.token) || '').split('.');
+  return t.length === 4 ? dayNo_() - Number(t[2]) : Infinity;
+}
 
 /** 토큰으로 회원을 찾는다. 안 맞으면 '다시 로그인해 주세요.' */
 function authUser_(p) {
   var t = String((p && p.token) || '').split('.');
   var fail = function () { var e = userError_('다시 로그인해 주세요.'); e.auth = true; return e; };
-  if (t.length !== 3 || !SID_RE.test(t[0])) throw fail();
-  if (sign_(t[0] + '.' + t[1]) !== t[2]) throw fail();
+  if ((t.length !== 3 && t.length !== 4) || !SID_RE.test(t[0])) throw fail();
+  var body = t.slice(0, -1).join('.');
+  if (sign_(body) !== t[t.length - 1]) throw fail();
+  if (t.length === 4 && !(dayNo_() - Number(t[2]) <= TOKEN_DAYS_)) throw fail();
   var u = findUser_(t[0]);
   if (!u || String(u.ver) !== t[1]) throw fail();
   return u;
@@ -565,11 +611,13 @@ function checkPassword_(p) {
   var t = table_(SHEET.USERS);
   var u = readUsers_(t).filter(function (x) { return x.studentId === sid; })[0];
   if (!u) throw userError_('가입하지 않은 학번이에요. 처음이라면 회원가입을 해 주세요.');
-  if (hashPw_(String(p.password || ''), u.salt) !== u.hash) {
+  var v = verifyPw_(p.password, u);
+  if (!v.ok) {
     cache.put(key, String(fails + 1), 600);
     throw userError_('비밀번호가 맞지 않아요. (' + (fails + 1) + '/5)');
   }
   cache.put(key, '0', 1);
+  if (v.upgraded) { t.set(u.row, '비밀번호(암호화)', v.upgraded); u.hash = v.upgraded; }
   return { u: u, t: t };
 }
 
@@ -589,6 +637,26 @@ function apiUpdateProfile_(p) {
   t.set(u.row, '이메일', email); t.set(u.row, '전화번호', phone);
   SpreadsheetApp.flush();
   return profile_(findUser_(u.studentId));
+}
+
+/**
+ * payload: {token, password} → 본인 탈퇴. [회원] 줄을 지운다(대여·예약 기록은 학생회 물품 관리를 위해 남는다).
+ * 빌린 물품을 아직 돌려주지 않았으면 탈퇴할 수 없다(연락이 끊기지 않게).
+ */
+function apiWithdraw_(p) {
+  var me = authUser_(p);
+  var r = checkPassword_({ studentId: me.studentId, password: p.password });
+  var open = readRentals_().filter(function (x) { return x.studentId === me.studentId && (x.status === RENT_STATUS.OUT || x.status === RENT_STATUS.CHECK); });
+  if (open.length) throw userError_('아직 돌려주지 않은 물품이 있어요. 반납을 마친 뒤 탈퇴할 수 있어요.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var t = table_(SHEET.USERS), u = readUsers_(t).filter(function (x) { return x.studentId === me.studentId; })[0];
+    if (u) t.deleteRow(u.row);
+    SpreadsheetApp.flush();
+    CacheService.getScriptCache().removeAll(['lgf_' + me.studentId, 'evw_' + me.studentId]);
+    return { studentId: me.studentId };
+  } finally { lock.releaseLock(); }
 }
 
 /** payload: {studentId} → 가입한 이메일로 재설정 링크(30분) */
@@ -937,7 +1005,7 @@ function apiAdminMemberDelete_(p) {
   try {
     var t = table_(SHEET.USERS), u = readUsers_(t).filter(function (x) { return x.studentId === sid; })[0];
     if (!u) throw userError_('회원을 찾을 수 없어요. 이미 지웠을 수 있어요.');
-    t.sh.deleteRow(u.row);
+    t.deleteRow(u.row);
     SpreadsheetApp.flush();
     CacheService.getScriptCache().removeAll(['lgf_' + sid, 'evw_' + sid]);
     return { studentId: sid, name: u.name };
@@ -1671,6 +1739,11 @@ function apiSuggest_(p) {
   var cache = CacheService.getScriptCache();
   var sender = null;
   try { sender = p.token ? authUser_(p) : null; } catch (e) { sender = null; }
+  // 응답이 늦어 같은 건의를 다시 누른 경우: 새로 접수하지 않고 앞의 접수번호를 돌려준다
+  var dupKey = 'sg_dup_' + bytesToB64_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    (sender ? sender.studentId : 'anon') + '|' + category + '|' + content, Utilities.Charset.UTF_8)).slice(0, 40);
+  var dup = cache.get(dupKey);
+  if (dup) { try { return JSON.parse(dup); } catch (e) { } }
   var bucket = sender ? 'sg_u_' + sender.studentId : 'sg_cnt', cap = sender ? 5 : 10;
   var cnt = Number(cache.get(bucket) || 0);
   if (cnt >= cap) throw userError_(sender ? '건의를 연달아 많이 보냈어요. 10분 뒤 다시 보내 주세요.' : '지금 건의가 많이 들어오고 있어요. 잠시 뒤 다시 보내 주세요.');
@@ -1689,7 +1762,9 @@ function apiSuggest_(p) {
     adminNotify_('[' + APP_NAME + '] 새 건의 · ' + category,
       mailBody_((anonymous ? '익명' : name) + ' 님의 건의가 들어왔어요. (' + code + ')', [content.slice(0, 300)],
         '관리자 화면의 [건의]에서 답변을 보낼 수 있어요.<br>' + adminLink_()));
-    return { code: code, at: fmtDateTime_(now) };
+    var res = { code: code, at: fmtDateTime_(now) };
+    cache.put(dupKey, JSON.stringify(res), 600);
+    return res;
   } finally { lock.releaseLock(); }
 }
 
@@ -1745,7 +1820,8 @@ function apiAdminSuggest_(p) {
 function newCode_() {
   var abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 I, O, 0, 1은 뺐다
   var s = '';
-  for (var i = 0; i < 6; i++) s += abc.charAt(Math.floor(Math.random() * abc.length));
+  var hex = Utilities.getUuid().replace(/-/g, ''); // Math.random보다 예측하기 어려운 난수
+  for (var i = 0; i < 6; i++) s += abc.charAt(parseInt(hex.substr(i * 2, 2), 16) % abc.length);
   return s;
 }
 
@@ -1917,7 +1993,7 @@ function apiAdminNoticeDelete_(p) {
   lock.waitLock(15000);
   try {
     var t = table_(SHEET.NOTICES), n = findNotice_(t, p.id);
-    t.sh.deleteRow(n.row);
+    t.deleteRow(n.row);
     SpreadsheetApp.flush();
     return { id: n.id, title: n.title, notices: adminNotices_() };
   } finally { lock.releaseLock(); }
@@ -1936,7 +2012,7 @@ function apiLinks_() {
 // ───────────────────────── 매일 알림 ─────────────────────────
 /** 매일 아침 9시 트리거. 반납 안내(내일까지·오늘까지) → 연체 안내 → 관리자 요약 */
 function dailyJob() {
-  settingsCache_ = null;
+  settingsCache_ = null; tableMemo_ = {};
   var rt = table_(SHEET.RENTALS), rentals = readRentals_(rt);
   var today = startOfDay_(new Date());
   var tomorrow = addDays_(today, 1);
@@ -1984,6 +2060,40 @@ function dailyJob() {
   }
   SpreadsheetApp.flush();
   cleanMailSkips_();
+  try { weeklyBackup_(); } catch (e) { console.error('백업 실패: ' + e); }
+}
+
+/*
+ * 운영 시트 자동 백업: 일주일에 한 번 시트 사본을 드라이브 '바탕화면 백업' 폴더에 만든다. 최근 BACKUP_KEEP_개만 남긴다.
+ * 사본에도 개인정보가 있으니 폴더는 공유하지 않는다(만들 때 비공개). 사본에 함께 복사되는 스크립트는 트리거가 없어 저절로 돌지 않는다.
+ * 되살릴 때: 백업 폴더의 사본을 열어 필요한 시트를 복사해 운영 시트에 붙인다(docs/운영안내.md 참고).
+ */
+var BACKUP_KEEP_ = 8, BACKUP_EVERY_DAYS_ = 7;
+function backupFolder_() {
+  var id = String(getSetting_('백업 폴더 ID') || '').trim();
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+  var f = DriveApp.createFolder(APP_NAME + ' 백업');
+  setSetting_('백업 폴더 ID', f.getId());
+  return f;
+}
+function weeklyBackup_(force) {
+  var props = PropertiesService.getScriptProperties();
+  var last = Number(props.getProperty('last_backup') || 0);
+  if (!force && Date.now() - last < (BACKUP_EVERY_DAYS_ - 0.5) * 86400000) return null;
+  var folder = backupFolder_();
+  var copy = DriveApp.getFileById(ss_().getId()).makeCopy(APP_NAME + ' 백업 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), folder);
+  props.setProperty('last_backup', String(Date.now()));
+  var files = [], it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  files.sort(function (a, b) { return b.getDateCreated().getTime() - a.getDateCreated().getTime(); })
+    .slice(BACKUP_KEEP_).forEach(function (f) { try { f.setTrashed(true); } catch (e) { } });
+  return copy.getId();
+}
+/** 시트 메뉴에서: 지금 바로 백업 */
+function backupNow() {
+  var id = weeklyBackup_(true);
+  try { SpreadsheetApp.getUi().alert('백업했어요. 드라이브의 "' + APP_NAME + ' 백업" 폴더를 확인해 주세요.'); } catch (e) { }
+  return id;
 }
 /** '못 보낸 메일 수'는 날짜마다 속성 하나를 쓴다. 일주일 지난 것은 지운다(속성이 끝없이 쌓이지 않게). */
 function cleanMailSkips_() {
@@ -2008,6 +2118,7 @@ function onOpen() {
     .addSeparator()
     .addItem('주소 보기 (API · 웹앱)', 'showAppUrl')
     .addItem('지금 알림 보내기 (테스트)', 'dailyJob')
+    .addItem('지금 백업하기', 'backupNow')
     .addToUi();
 }
 

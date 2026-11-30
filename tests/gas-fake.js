@@ -38,6 +38,29 @@ function createEnv(opts) {
     };
     sheets[name] = sh; return sh;
   }
+  // 드라이브 흉내: 폴더·파일을 메모리에만 둔다
+  const files = {}, folders = {}; let seq = 0;
+  function mkFile(name, mime, folderId, bytes) {
+    const id = 'f' + (++seq), created = new Date(Date.now() + seq);
+    const file = { id, name, mime, folderId, bytes, trashed: false, shared: false,
+      getId: () => id, getName: () => name, getMimeType: () => mime, getDateCreated: () => created, getSize: () => (bytes || []).length,
+      setTrashed(v) { file.trashed = !!v; }, setSharing() { file.shared = true; },
+      makeCopy: (n, folder) => mkFile(n, mime, folder.getId(), bytes) };
+    files[id] = file; return file;
+  }
+  function mkFolder(name) {
+    const id = 'd' + (++seq);
+    const folder = { id, name, getId: () => id, getName: () => name,
+      createFile: blob => mkFile(blob.n, blob.m, id, blob.d),
+      createFolder: n => mkFolder(n),
+      getFiles() { const l = Object.values(files).filter(x => x.folderId === id && !x.trashed); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; } };
+    folders[id] = folder; return folder;
+  }
+  const drive = { Access: { ANYONE_WITH_LINK: 1 }, Permission: { VIEW: 1 },
+    createFolder: n => mkFolder(n), getRootFolder: () => folders.root || (folders.root = mkFolder('root')),
+    getFolderById(id) { if (!folders[id]) throw new Error('no folder'); return folders[id]; },
+    getFileById(id) { if (id === 'fake') return { makeCopy: (n, folder) => mkFile(n, 'application/vnd.google-apps.spreadsheet', folder.getId(), []) };
+      if (!files[id] || files[id].trashed) throw new Error('no file'); return files[id]; } };
   const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => mkSheet(n, []), getId: () => 'fake', getUrl: () => 'https://sheet.example/fake', getSheets: () => Object.values(sheets) };
   const ctx = { console: opts.quiet ? { log() { }, warn() { }, error() { } } : console,
     Date, JSON, Math, Object, String, Number, Array, RegExp, Error, isFinite, isNaN, parseInt, parseFloat,
@@ -47,7 +70,7 @@ function createEnv(opts) {
     LockService: { getScriptLock: () => ({ waitLock() { }, tryLock() { return true; }, releaseLock() { } }) },
     MailApp: { getRemainingDailyQuota: () => quota, sendEmail: o => { quota--; mails.push(o); } },
     ScriptApp: { getService: () => ({ getUrl: () => '' }) },
-    DriveApp: { getFolderById() { throw new Error('no drive'); }, Access: {}, Permission: {} },
+    DriveApp: drive,
     Utilities: { getUuid: () => crypto.randomUUID(), sleep() { },
       base64EncodeWebSafe: b => Buffer.from(typeof b === 'string' ? b : Buffer.from(b)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       base64Decode: s => [...Buffer.from(s, 'base64')], newBlob: (d, m, n) => ({ d, m, n }),
@@ -60,7 +83,7 @@ function createEnv(opts) {
   const H = ctx.HEADERS;
   mkSheet('설정', [['항목', '값', '설명']].concat(Object.entries(Object.assign({ '관리자 학번': '20260001', '관리자 이메일': 'admin@kookmin.ac.kr', '웹앱 주소': 'https://example.github.io/2027/' }, opts.settings || {})).map(([k, v]) => [k, v, ''])));
   ['물품', '납부자', '혜택', '대여기록', '물품신고', '대여정지', '예약', '예약중지', '건의', '회원'].forEach(n => mkSheet(n, [H[n]]));
-  const env = { ctx, sheets, cache, props, mails, mkSheet, H,
+  const env = { ctx, sheets, cache, props, mails, mkSheet, H, files, folders, mkFolder,
     api: (n, p) => ctx.api(n, p || {}),
     ok(n, p) { const r = ctx.api(n, p || {}); if (!r.ok) throw new Error(n + ' 실패: ' + r.error); return r.data; },
     rows(name) { const sh = sheets[name]; if (!sh) return []; const h = sh.data[0]; return sh.data.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] == null ? '' : r[i]]))); },
