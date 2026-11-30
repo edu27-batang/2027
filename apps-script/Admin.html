@@ -80,6 +80,31 @@
 .sg-acts .btn.sm{flex:none}
 .rc.leaving,.sg.leaving{overflow:hidden;opacity:0;margin-top:0;padding-top:0;padding-bottom:0;transition:height .24s ease,opacity .18s ease,margin .24s ease,padding .24s ease}
 a.icon-btn{color:var(--ink)}
+/* V9: 구역이 많아져 구역 버튼은 옆으로 밀어 본다 */
+.app.wide > .seg{overflow-x:auto;scrollbar-width:none}
+.app.wide > .seg::-webkit-scrollbar{display:none}
+.app.wide > .seg button{flex:1 0 auto;padding:0 12px;white-space:nowrap}
+.rc.dim{opacity:.62}
+/* 사진 고르기 */
+.pp{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.pp.mini{grid-template-columns:repeat(4,1fr);margin-top:10px}
+.pp-i{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--card2)}
+.pp-i img{width:100%;height:100%;object-fit:cover;display:block}
+.pp-i.new{box-shadow:inset 0 0 0 2px var(--green)}
+.pp-i .x{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:14px;background:rgba(22,38,39,.6);color:#fff;display:grid;place-items:center}
+.pp-i .x svg{width:16px;height:16px}
+.pp-add{aspect-ratio:1;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--card2);box-shadow:inset 0 0 0 1.5px var(--line);color:var(--sub);font-size:12px;font-weight:600;cursor:pointer;text-align:center}
+.pp-add svg{width:22px;height:22px;color:var(--green-deep)}
+/* 통계 */
+.stat-card{margin-top:10px;padding:16px}
+.stat-card>b{display:block;font-size:14px;margin-bottom:10px}
+.stats .stat small+b+small{margin-top:2px;font-size:12px;font-weight:600}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar-row{display:grid;grid-template-columns:minmax(0,38%) 1fr 34px;align-items:center;gap:8px;font-size:13px}
+.bar-row .bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub)}
+.bar-row .bt{height:10px;border-radius:5px;background:var(--card2);overflow:hidden}
+.bar-row .bt i{display:block;height:100%;border-radius:5px;background:var(--green)}
+.bar-row b{text-align:right;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -89,9 +114,9 @@ a.icon-btn{color:var(--ink)}
 <?!= include('Logos') ?>
 <?!= include('Common') ?>
 <script>
-/* 바탕화면 관리자 화면 (V8): 물품 · 강의실 · 건의 · 공지 · 회원
+/* 바탕화면 관리자 화면 (V9): 물품 · 강의실 · 건의 · 공지 · 일정 · 혜택·질문 · 회원 · 통계
  * 버튼을 누르면 카드가 바로 정리되고, 전체 새로고침은 뒤에서 한다. 쓰던 답변·메모는 자동 새로고침에 지워지지 않는다. */
-var A = { token: null, data: null, sec: 'items', tab: { items: 'pending', rooms: 'toCheck', sug: 'open', notices: 'live' }, drafts: {}, members: null, memberQ: '' };
+var A = { token: null, data: null, sec: 'items', tab: { items: 'pending', rooms: 'toCheck', sug: 'open', notices: 'live', guide: 'links' }, drafts: {}, members: null, memberQ: '' };
 try { A.token = sessionStorage.getItem('bth_admin'); } catch (e) { }
 try { var s0 = sessionStorage.getItem('bth_admin_sec'); if (s0) A.sec = s0; } catch (e) { }
 
@@ -105,7 +130,7 @@ function render() {
   var html = adminTop();
   if (!d.webUrlSet) html += note('시트 [설정]의 웹앱 주소가 비어 있어요. GitHub 주소를 적어야 메일 속 링크와 비밀번호 재설정이 돼요.');
   if (!d.adminEmailsSet) html += note('관리자 이메일이 비어 있어 알림 메일을 받을 수 없어요. 시트의 [설정]에 적어 주세요.');
-  html += '<div class="seg" style="margin-top:10px">' + secBtn('items', '물품', cnt.items) + secBtn('rooms', '강의실', cnt.rooms) + secBtn('sug', '건의', cnt.sug) + secBtn('notices', '공지') + secBtn('members', '회원') + '</div>';
+  html += '<div class="seg" style="margin-top:10px">' + secBtn('items', '물품', cnt.items) + secBtn('rooms', '강의실', cnt.rooms) + secBtn('sug', '건의', cnt.sug) + secBtn('notices', '공지') + secBtn('cal', '일정') + secBtn('guide', '혜택·질문') + secBtn('members', '회원') + secBtn('stats', '통계') + '</div>';
   if (d.mail && d.mail.skipped) html += note('오늘 메일 한도가 모자라 ' + d.mail.skipped + '통을 보내지 못했어요. 한도는 그날 첫 메일을 보낸 때부터 24시간 뒤에 다시 채워져요.');
   else if (d.mail && d.mail.left != null && d.mail.left < 15) html += note('오늘 보낼 수 있는 메일이 ' + d.mail.left + '통 남았어요.');
   html += (SECTIONS[A.sec] || SECTIONS.items)(d);
@@ -541,6 +566,7 @@ function openMemo(itemId) {
 /* ── 공지 ── */
 function ntChip(n) {
   if (n.hidden) return '<span class="chip mute">내림</span>';
+  if (n.scheduled) return '<span class="chip warn">예약 게시</span>';
   if (n.closed) return '<span class="chip mute">마감</span>';
   if (!n.deadline) return '<span class="chip ok">상시</span>'; // 마감이 없으면 daysLeft가 비어 올 수 있다
   if (n.daysLeft <= 0) return '<span class="chip bad">오늘 ' + (n.dueTime && n.dueTime !== '23:59' ? n.dueTime + ' ' : '') + '마감</span>';
@@ -554,7 +580,8 @@ function noticeCard(n, tab) {
   return '<div class="rc"><div class="row"><span class="chip mute">' + esc(n.category) + '</span>' + (n.important ? '<span class="chip g">중요</span>' : '') + '<span class="grow"></span>' + ntChip(n) + '</div>' +
     '<div class="nm" style="white-space:normal;margin-top:8px">' + esc(n.title) + '</div>' +
     '<div class="who">' + (n.deadline ? '마감 ' + esc(n.deadlineLabel) + '까지' : '마감 없음') + ' · 대상 ' + esc(n.target || '교육학과 학우') + '</div>' +
-    '<div class="who">' + (n.atLabel ? esc(n.atLabel) + ' 올림' : '시트에서 추가') + (n.author ? ' · ' + esc(n.author) : '') + (n.link ? ' · 링크 있음' : '') + '</div>' +
+    '<div class="who">' + (n.scheduled ? esc(n.publishLabel) + '에 게시돼요' : n.atLabel ? esc(n.atLabel) + ' 올림' : '시트에서 추가') + (n.author ? ' · ' + esc(n.author) : '') + (n.link ? ' · 링크 있음' : '') +
+      (n.photos && n.photos.length ? ' · 사진 ' + n.photos.length + '장' : '') + (n.scheduled || n.hidden ? '' : ' · <b>읽음 ' + (n.reads || 0) + (A.data.memberCount ? '/' + A.data.memberCount : '') + '명</b>') + '</div>' +
     (n.content ? '<div class="quote" style="white-space:pre-wrap;max-height:4.9em;overflow:hidden">' + esc(n.content.slice(0, 160)) + (n.content.length > 160 ? '…' : '') + '</div>' : '') +
     '<div class="acts">' + acts + '</div></div>';
 }
@@ -578,8 +605,9 @@ function timeOptions(cur) {
 function openNoticeForm(id) {
   var n = id ? findAdminNotice(id) : null;
   if (id && !n) return toast('공지를 찾을 수 없어요. 새로고침해 주세요');
-  var v = n ? { category: n.category, title: n.title, content: n.content || '', target: n.target || '', deadline: n.deadline || '', dueTime: n.dueTime || '23:59', link: n.link || '', important: !!n.important }
-    : (A.ntDraft || { category: '', title: '', content: '', target: '전체 학우', deadline: '', dueTime: '23:59', link: '', important: false });
+  var v = n ? { category: n.category, title: n.title, content: n.content || '', target: n.target || '', deadline: n.deadline || '', dueTime: n.dueTime || '23:59', link: n.link || '', important: !!n.important,
+    pubDate: n.scheduled ? n.publishAt.slice(0, 10) : '', pubTime: n.scheduled ? n.publishAt.slice(11) : '09:00' }
+    : (A.ntDraft || { category: '', title: '', content: '', target: '전체 학우', deadline: '', dueTime: '23:59', link: '', important: false, pubDate: '', pubTime: '09:00' });
   var cats = A.data.noticeCategories || ['학사', '행사', '장학', '모집', '학생회', '기타'];
   var today = new Date(), min = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
   var m = document.createElement('div'); m.className = 'overlay sheet-up nt-form';
@@ -593,13 +621,20 @@ function openNoticeForm(id) {
     '<label class="field"><span>대상</span><input id="nfTarget" maxlength="40" placeholder="예: 전체 학우, 24학번, 1~2학년" value="' + esc(v.target) + '"></label>' +
     '<label class="field"><span>자세한 내용</span><textarea id="nfBody" maxlength="3000" style="min-height:150px" placeholder="일시·장소·준비물·문의처처럼 학우가 알아야 할 것을 적어 주세요. 주소(https://…)는 누를 수 있게 바뀌어요">' + esc(v.content) + '</textarea></label>' +
     '<label class="field"><span>신청·안내 링크 (선택)</span><input id="nfLink" type="url" inputmode="url" maxlength="300" placeholder="https://forms.gle/…" value="' + esc(v.link) + '"></label>' +
+    '<div class="field"><span>사진 (선택) · 포스터·안내문, 6장까지</span><div id="nfPics"></div></div>' +
+    '<div class="field"><label for="nfPub"><span>게시 시각 (선택) · 비워 두면 바로 게시돼요</span></label><div class="due-row"><input id="nfPub" type="date" min="' + min + '" value="' + esc(v.pubDate || '') + '" aria-label="게시 날짜">' +
+    '<select id="nfPubTime" aria-label="게시 시각">' + timeOptions(v.pubTime || '09:00').replace(/<option value="23:59"[^>]*>[^<]*<\/option>/, '') + '</select></div>' +
+    (v.pubDate ? '<button type="button" class="btn sm soft" id="nfPubNow" style="margin-top:8px">바로 게시하기로 바꾸기</button>' : '') + '</div>' +
     '<button type="button" class="agree' + (v.important ? ' on' : '') + '" id="nfImp" aria-pressed="' + !!v.important + '"><span class="check">' + I.check + '</span><div><b>중요 공지로 올리기</b><small>목록 맨 위에 올라가고, 학우 홈의 [놓치지 마세요]에 보여요</small></div></button>' +
+    '<button type="button" class="agree" id="nfMail" aria-pressed="false" style="margin-top:8px"><span class="check">' + I.check + '</span><div><b>메일로도 보내기</b><small>공지 메일을 켜 둔 회원 ' + (A.data.noticeMailTargets != null ? A.data.noticeMailTargets + '명' : '') + '에게 보내요 · 오늘 남은 메일 ' + (A.data.mail && A.data.mail.left != null ? A.data.mail.left + '통' : '-') + '</small></div></button>' +
     '<button class="btn primary" id="nfSave" style="margin-top:16px">' + (n ? '고친 내용 저장하기' : '공지 올리기') + '</button></div>';
   var read = function () {
     var on = m.querySelector('#nfCat .on');
     return { category: on ? on.dataset.c : '', title: $('#nfTitle', m).value.trim(), content: $('#nfBody', m).value.trim(), target: $('#nfTarget', m).value.trim(),
-      deadline: $('#nfDead', m).value, dueTime: $('#nfTime', m).value, link: $('#nfLink', m).value.trim(), important: $('#nfImp', m).classList.contains('on') };
+      deadline: $('#nfDead', m).value, dueTime: $('#nfTime', m).value, link: $('#nfLink', m).value.trim(), important: $('#nfImp', m).classList.contains('on'),
+      pubDate: $('#nfPub', m).value, pubTime: $('#nfPubTime', m).value };
   };
+  var pics = photoPicker($('#nfPics', m), n ? n.photos : [], { max: 6 });
   var hint = function () {
     var d = $('#nfDead', m).value, h = $('#nfDeadHint', m), sel = $('#nfTime', m), tm = sel.value;
     sel.disabled = !d;
@@ -617,6 +652,9 @@ function openNoticeForm(id) {
     var c = e.target.closest('#nfCat button');
     if (c) { $$('#nfCat button', m).forEach(function (b) { b.classList.toggle('on', b === c); b.setAttribute('aria-pressed', b === c); }); if (!n) A.ntDraft = read(); return; }
     if (e.target.closest('#nfAlways')) { $('#nfDead', m).value = ''; hint(); if (!n) A.ntDraft = read(); return; }
+    if (e.target.closest('#nfPubNow')) { $('#nfPub', m).value = ''; e.target.closest('#nfPubNow').remove(); return; }
+    var mail = e.target.closest('#nfMail');
+    if (mail) { mail.classList.toggle('on'); mail.setAttribute('aria-pressed', mail.classList.contains('on')); return; }
     var imp = e.target.closest('#nfImp');
     if (imp) { imp.classList.toggle('on'); imp.setAttribute('aria-pressed', imp.classList.contains('on')); if (!n) A.ntDraft = read(); return; }
     var save = e.target.closest('#nfSave'); if (!save) return;
@@ -624,12 +662,21 @@ function openNoticeForm(id) {
     if (!f.category) { toast('분류를 골라 주세요'); return $('#nfCat', m).scrollIntoView({ block: 'center' }); }
     if (f.title.length < 2) { toast('제목을 적어 주세요'); return $('#nfTitle', m).focus(); }
     if (f.link && !/^https?:\/\/\S+$/i.test(f.link)) { toast('링크는 https:// 로 시작하는 주소를 적어 주세요'); return $('#nfLink', m).focus(); }
+    var wantMail = $('#nfMail', m).classList.contains('on');
+    if (wantMail && f.pubDate) { toast('예약 게시 공지는 메일로 보낼 수 없어요'); return; }
+    var payload = Object.assign({ token: A.token, id: n ? n.id : '', publishAt: f.pubDate ? f.pubDate + ' ' + f.pubTime : '', mail: wantMail, photos: pics.fresh() }, f);
+    if (n) payload.keepPhotos = pics.keepIds();
+    delete payload.pubDate; delete payload.pubTime;
+    var go2 = function () {
     busy(save, true);
-    call('adminNoticeSave', Object.assign({ token: A.token, id: n ? n.id : '' }, f)).then(function (r) {
+    call('adminNoticeSave', payload).then(function (r) {
       if (!n) A.ntDraft = null;
-      closeOverlay(m); toast(n ? '공지를 고쳤어요' : '공지를 올렸어요');
+      closeOverlay(m); toast(r.mailed ? '공지를 올리고 ' + r.mailed + '명에게 메일을 보냈어요' : f.pubDate ? '공지를 예약했어요' : n ? '공지를 고쳤어요' : '공지를 올렸어요');
       A.tab.notices = 'live'; applyNotices(r);
     }).catch(function (e) { busy(save, false); onAuthFail(e); });
+    };
+    if (!wantMail) return go2();
+    ask('메일로도 보낼까요?', '공지 메일을 켜 둔 회원 ' + (A.data.noticeMailTargets || 0) + '명에게 바로 메일이 가요. 보낸 메일은 되돌릴 수 없어요.', '올리고 메일 보내기').then(function (yes) { if (yes) go2(); });
   };
   openOverlay(m);
   if (!n) setTimeout(function () { var t = $('#nfTitle', m); if (t && !v.title) t.focus(); }, 320);
@@ -798,7 +845,16 @@ function adminHelp() {
       '<li>마감일을 비우면(<b>상시</b>) 늘 위쪽에 고정돼요. 과방 수칙처럼 계속 보여야 하는 안내에 써요.</li>' +
       '<li><b>중요</b>로 올리면 목록 맨 위에 올라가고 학우 홈의 [놓치지 마세요]에 보여요. 3일 안에 마감하는 공지도 거기에 보여요.</li>' +
       '<li><b>내리기</b>는 학우 화면에서만 숨겨요(다시 게시 가능). <b>지우기</b>는 시트에서 줄을 지워요.</li>' +
-      '<li>학우 홈의 공지 동그라미에는 학우가 아직 안 읽은 공지 수가 떠요.</li></ul>' },
+      '<li>학우 홈의 공지 동그라미에는 학우가 아직 안 읽은 공지 수가 떠요.</li>' +
+      '<li><b>사진</b>: 포스터·안내문을 6장까지 붙일 수 있어요. 학우는 눌러서 크게 봐요.</li>' +
+      '<li><b>게시 시각</b>: 정해 두면 그때까지 학우에게 안 보이고 [예약 게시]로 기다려요(30분 단위).</li>' +
+      '<li><b>메일로도 보내기</b>: 공지 메일을 끄지 않은 회원 모두에게 메일이 가요. 받는 사람 수만큼 하루 메일 한도를 써서, 한도가 모자라면 올리기 전에 알려 줘요.</li>' +
+      '<li>공지 카드의 <b>읽음 N/전체명</b>은 앱에서 그 공지를 연 학우 수예요.</li></ul>' },
+    { key: 'v9', title: '일정 · 혜택 · 질문 · 통계', html: '<ul><li><b>일정</b>: 시험·방학·행사 날짜를 넣으면 학우 [학과 달력]에 보여요. 공지 마감일과 학우 본인의 반납일·예약은 저절로 함께 보여요.</li>' +
+      '<li><b>혜택</b>: 학교 사이트는 로그인 상태에 따라 링크로 바로 안 들어가질 때가 많아요. 찾아가는 화면을 캡처해 순서대로 올리면, 학우는 혜택을 누를 때 사진부터 보고 [바로 가기]로 들어가요.</li>' +
+      '<li><b>자주 묻는 질문</b>: 순서가 작은 것이 위에 보여요. 학우 화면 아래 문의 버튼은 시트 [설정]의 \'문의 연락처\'를 써요.</li>' +
+      '<li><b>통계</b>: 기간을 고르고 [보기]. [CSV 내려받기]로 학기 보고서에 붙일 표를 받아요(이름·학번이 들어 있으니 밖으로 보내지 말아요).</li>' +
+      '<li>학우는 [내 정보 → 알림 설정]에서 반납·예약 전날 메일과 공지 메일을 끌 수 있어요(연체 안내는 못 꺼요). 시트 [알림설정]에 남아요.</li></ul>' },
     { key: 'members', title: '회원', html: '<ul><li><b>찾기</b>: 학번이나 이름 두 글자 이상으로 찾아요.</li><li><b>로그인 풀기</b>: 그 학우의 모든 기기를 로그아웃시켜요(휴대폰 분실 등).</li>' +
       '<li><b>회원 삭제</b>: 탈퇴 요청이나, 다른 사람이 남의 학번으로 먼저 가입한 경우에 써요. 확인 창에 학번을 똑같이 적어야 지워져요. 지우면 같은 학번으로 다시 가입할 수 있어요. 대여·예약 기록은 남아요.</li>' +
       '<li>학번 선점 신고가 오면, 학생증 등으로 본인인지 확인한 뒤 지워 주세요.</li></ul>' },
@@ -808,8 +864,239 @@ function adminHelp() {
     { key: 'sheet', title: '시트에서 바꾸는 것', html: '<ul><li>머리글이 <b>노란 칸</b>은 손으로 고쳐도 되고, <b>회색 칸</b>은 앱이 쓰는 칸이에요. 열 이름만 바꾸지 않으면 열 순서는 옮겨도 돼요.</li><li>[설정]: 대여 기간, 최대 수, 관리자 학번, 관리자 이메일, 강의실 시간·규칙, 안내문</li><li>[물품] [납부자] [혜택]: 학생회가 채우는 시트(초록 탭)</li><li>나머지(회색 탭)는 기록이에요. 가능하면 이 화면에서 처리해요.</li></ul>' }
   ];
 }
-setupHelp(adminHelp, function () { return { items: 'items', rooms: 'rooms', sug: 'sug', notices: 'notices', members: 'members' }[A.sec] || 'daily'; },
-  function () { return '관리자 · ' + ({ items: '물품', rooms: '강의실', sug: '건의', notices: '공지', members: '회원' }[A.sec] || '') + ' · ' + (A.tab[A.sec] || ''); });
+/* ═════════════════════════ V9: 학과 일정 · 혜택/질문 관리 · 운영 통계 · 사진 올리기 ═════════════════════════ */
+function ymdLocal(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function replaceAndKeepScroll() { var y = window.scrollY; render(); window.scrollTo(0, y); }
+
+/* ── 사진 고르기 칸(공지·혜택 공용): 이미 올린 사진(keep)과 새로 고른 사진(fresh) ── */
+function photoPicker(box, keep, opts) {
+  var st = { keep: (keep || []).slice(), fresh: [], max: (opts && opts.max) || 6, big: !!(opts && opts.big) };
+  var paint = function () {
+    var n = st.keep.length + st.fresh.length;
+    box.innerHTML = '<div class="pp">' + st.keep.map(function (p, i) {
+      return '<div class="pp-i"><img src="' + esc(p.thumb) + '" alt="" referrerpolicy="no-referrer"><button type="button" class="x" aria-label="사진 빼기" data-k="' + i + '">' + I.close + '</button></div>';
+    }).join('') + st.fresh.map(function (u, i) {
+      return '<div class="pp-i new"><img src="' + u + '" alt=""><button type="button" class="x" aria-label="사진 빼기" data-f="' + i + '">' + I.close + '</button></div>';
+    }).join('') + (n < st.max ? '<label class="pp-add">' + I.plus + '<span>사진 (' + n + '/' + st.max + ')</span><input type="file" accept="image/*" multiple class="hide"></label>' : '') + '</div>';
+  };
+  box.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-k],[data-f]'); if (!b) return;
+    if (b.dataset.k != null) st.keep.splice(Number(b.dataset.k), 1); else st.fresh.splice(Number(b.dataset.f), 1);
+    paint();
+  });
+  box.addEventListener('change', function (e) {
+    if (!e.target.files) return;
+    var files = Array.prototype.slice.call(e.target.files).slice(0, st.max - st.keep.length - st.fresh.length);
+    Promise.all(files.map(function (f) { return shrinkPhoto(f, st.big ? 2000 : 1600); })).then(function (urls) { st.fresh = st.fresh.concat(urls); paint(); })
+      .catch(function (err) { toast(err.message); });
+  });
+  paint();
+  return { keepIds: function () { return st.keep.map(function (p) { return p.id; }); }, fresh: function () { return st.fresh.slice(); }, changed: function () { return st.fresh.length || st.keep.length !== (keep || []).length; } };
+}
+
+/* ── 학과 일정 ── */
+SECTIONS.cal = function (d) {
+  var list = d.events || [], up = list.filter(function (e) { return !e.past; }), past = list.filter(function (e) { return e.past; });
+  return '<button class="btn primary" style="margin-top:14px" onclick="openEventForm()">' + I.plus.replace('<svg', '<svg width="20" height="20"') + ' 일정 넣기</button>' +
+    '<div id="pane">' + (up.length ? up.map(eventCard).join('') : empty('다가오는 학과 일정이 없어요. 시험·방학·행사 날짜를 넣으면 학우 [학과 달력]에 보여요')) +
+    (past.length ? '<div class="h2" style="margin-top:22px">지난 일정 (30일)</div>' + past.map(eventCard).join('') : '') + '</div>' +
+    '<p class="foot">공지의 마감일은 따로 넣지 않아도 달력에 저절로 나와요. 시트 [일정]에서 직접 고쳐도 돼요</p>';
+};
+function eventCard(e) {
+  return '<div class="rc' + (e.past ? ' dim' : '') + '"><div class="row"><span class="chip ' + (e.past ? 'mute' : 'g') + '">' + esc(e.category) + '</span><b class="grow nm" style="white-space:normal">' + esc(e.title) + '</b></div>' +
+    '<div class="who">' + esc(e.label) + (e.desc ? ' · ' + esc(e.desc) : '') + '</div>' +
+    '<div class="acts"><button class="btn line" onclick="deleteEvent(\'' + jsq(e.id) + '\',this)">지우기</button><button class="btn line" onclick="openEventForm(\'' + jsq(e.id) + '\')">고치기</button></div></div>';
+}
+function openEventForm(id) {
+  var e = id ? (A.data.events || []).filter(function (x) { return x.id === id; })[0] : null;
+  var cats = A.data.eventCategories || ['학사', '행사', '시험', '방학', '학생회', '기타'];
+  var v = e || { category: '학사', title: '', date: ymdLocal(new Date()), end: '', desc: '' };
+  var m = document.createElement('div'); m.className = 'overlay sheet-up';
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="evT"><div class="row"><b id="evT" class="grow" style="font-size:19px">' + (e ? '일정 고치기' : '일정 넣기') + '</b><button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
+    '<div class="field" style="margin-top:14px"><span>분류</span><div class="pick-row" id="evCat">' + cats.map(function (c) { return '<button type="button" class="' + (v.category === c ? 'on' : '') + '" data-c="' + esc(c) + '" aria-pressed="' + (v.category === c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div>' +
+    '<label class="field"><span>일정 이름</span><input id="evTitle" maxlength="50" placeholder="예: 2학기 기말고사" value="' + esc(v.title) + '"></label>' +
+    '<div class="field"><span>날짜 · 하루짜리면 끝나는 날은 비워 두세요</span><div class="due-row"><input id="evDate" type="date" aria-label="시작하는 날" value="' + esc(v.date) + '"><input id="evEnd" type="date" aria-label="끝나는 날" value="' + esc(v.end !== v.date ? v.end || '' : '') + '"></div></div>' +
+    '<label class="field"><span>설명 (선택)</span><input id="evDesc" maxlength="300" placeholder="예: 시험 기간에는 과방을 밤 10시까지 열어요" value="' + esc(v.desc) + '"></label>' +
+    '<button class="btn primary" id="evSave" style="margin-top:12px">' + (e ? '고친 내용 저장하기' : '일정 넣기') + '</button></div>';
+  m.onclick = function (ev) {
+    if (ev.target === m || ev.target.closest('[data-x]')) return closeOverlay(m);
+    var c = ev.target.closest('#evCat button');
+    if (c) { $$('#evCat button', m).forEach(function (b) { b.classList.toggle('on', b === c); b.setAttribute('aria-pressed', b === c); }); return; }
+    var save = ev.target.closest('#evSave'); if (!save) return;
+    var on = m.querySelector('#evCat .on'), f = { category: on ? on.dataset.c : '기타', title: $('#evTitle', m).value.trim(), date: $('#evDate', m).value, end: $('#evEnd', m).value, desc: $('#evDesc', m).value.trim() };
+    if (f.title.length < 2) { toast('일정 이름을 적어 주세요'); return $('#evTitle', m).focus(); }
+    if (!f.date) { toast('날짜를 골라 주세요'); return $('#evDate', m).focus(); }
+    if (f.end && f.end < f.date) { toast('끝나는 날은 시작하는 날과 같거나 뒤여야 해요'); return $('#evEnd', m).focus(); }
+    busy(save, true);
+    call('adminEventSave', Object.assign({ token: A.token, id: e ? e.id : '' }, f)).then(function (r) {
+      closeOverlay(m); toast(e ? '일정을 고쳤어요' : '일정을 넣었어요'); A.data.events = r.events; replaceAndKeepScroll();
+    }).catch(function (err) { busy(save, false); onAuthFail(err); });
+  };
+  openOverlay(m);
+}
+function deleteEvent(id, btn) {
+  var e = (A.data.events || []).filter(function (x) { return x.id === id; })[0]; if (!e) return;
+  ask('이 일정을 지울까요?', '"' + e.title + '" 일정이 학우 달력에서 사라져요.', '일정 지우기').then(function (yes) {
+    if (!yes) return; busy(btn, true);
+    call('adminEventDelete', { token: A.token, id: id }).then(function (r) { toast('일정을 지웠어요'); A.data.events = r.events; replaceAndKeepScroll(); })
+      .catch(function (err) { busy(btn, false); onAuthFail(err); });
+  });
+}
+
+/* ── 안내: 혜택(사진) · 자주 묻는 질문 ── */
+SECTIONS.guide = function (d) {
+  var tab = A.tab.guide === 'faq' ? 'faq' : 'links';
+  return '<div class="tabs">' + [['links', '혜택 ' + (d.links || []).length], ['faq', '자주 묻는 질문 ' + (d.faq || []).length]].map(function (t) {
+    return '<button class="' + (tab === t[0] ? 'on' : '') + '" onclick="setTab(\'' + t[0] + '\')">' + t[1] + '</button>';
+  }).join('') + '</div><div id="pane">' + (tab === 'faq' ? faqPane(d) : linksPane(d)) + '</div>';
+};
+function linksPane(d) {
+  var list = d.links || [];
+  return '<button class="btn primary" style="margin-top:12px" onclick="openLinkForm()">' + I.plus.replace('<svg', '<svg width="20" height="20"') + ' 혜택 넣기</button>' +
+    (list.length ? list.map(function (l) {
+      return '<div class="rc' + (l.on ? '' : ' dim') + '"><div class="row"><span class="chip mute">' + esc(l.group) + '</span><b class="grow nm">' + esc(l.name) + '</b>' + (l.on ? '' : '<span class="chip mute">숨김</span>') + '</div>' +
+        (l.desc ? '<div class="who">' + esc(l.desc) + '</div>' : '') +
+        '<div class="who">' + (l.url ? '링크 있음' : '링크 없음') + ' · 사진 ' + l.photos.length + '장' + (l.memo ? ' · 메모: ' + esc(l.memo) : '') + '</div>' +
+        (l.photos.length ? '<div class="pp mini">' + l.photos.slice(0, 4).map(function (p) { return '<div class="pp-i"><img src="' + esc(p.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></div>'; }).join('') + '</div>' : '') +
+        '<div class="acts"><button class="btn line" onclick="deleteLink(\'' + jsq(l.id) + '\',this)">지우기</button><button class="btn line" onclick="openLinkForm(\'' + jsq(l.id) + '\')">고치기</button></div></div>';
+    }).join('') : empty('등록된 혜택이 없어요')) +
+    '<p class="foot">학교 사이트는 로그인 상태에 따라 링크로 바로 안 들어가질 때가 많아요. 찾아가는 화면을 캡처해 순서대로 올리면 학우가 사진을 보고 따라갈 수 있어요</p>';
+}
+function findAdminLink(id) { return (A.data.links || []).filter(function (l) { return l.id === id; })[0] || null; }
+function openLinkForm(id) {
+  var l = id ? findAdminLink(id) : null;
+  var groups = []; (A.data.links || []).forEach(function (x) { if (groups.indexOf(x.group) < 0) groups.push(x.group); });
+  var v = l || { group: groups[0] || '', name: '', desc: '', url: '', on: true, photos: [] };
+  var m = document.createElement('div'); m.className = 'overlay sheet-up';
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lfT"><div class="row"><b id="lfT" class="grow" style="font-size:19px">' + (l ? '혜택 고치기' : '혜택 넣기') + '</b><button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
+    '<label class="field" style="margin-top:14px"><span>묶음 · 같은 묶음끼리 모여 보여요</span><input id="lfGroup" maxlength="16" list="lfGroups" placeholder="예: 도서관, 할인·멤버십" value="' + esc(v.group) + '"><datalist id="lfGroups">' + groups.map(function (g) { return '<option value="' + esc(g) + '">'; }).join('') + '</datalist></label>' +
+    '<label class="field"><span>이름</span><input id="lfName" maxlength="40" placeholder="예: 성곡도서관 DB 포털" value="' + esc(v.name) + '"></label>' +
+    '<label class="field"><span>한 줄 설명 (선택)</span><input id="lfDesc" maxlength="80" placeholder="예: 카피킬러, 학술 DB, 전자책" value="' + esc(v.desc) + '"></label>' +
+    '<label class="field"><span>링크 (선택)</span><input id="lfUrl" type="url" inputmode="url" maxlength="300" placeholder="https://…" value="' + esc(v.url) + '"></label>' +
+    '<div class="field"><span>안내 사진 · 찾아가는 순서대로 (최대 6장)</span><div id="lfPics"></div></div>' +
+    '<button type="button" class="agree' + (v.on ? ' on' : '') + '" id="lfOn" aria-pressed="' + !!v.on + '"><span class="check">' + I.check + '</span><div><b>학우 화면에 보이기</b><small>끄면 목록에서 숨겨요(지우지 않아요)</small></div></button>' +
+    '<button class="btn primary" id="lfSave" style="margin-top:16px">' + (l ? '고친 내용 저장하기' : '혜택 넣기') + '</button></div>';
+  var pick = photoPicker($('#lfPics', m), v.photos, { max: 6, big: true });
+  m.onclick = function (e) {
+    if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
+    var t = e.target.closest('#lfOn'); if (t) { t.classList.toggle('on'); t.setAttribute('aria-pressed', t.classList.contains('on')); return; }
+    var save = e.target.closest('#lfSave'); if (!save) return;
+    var f = { group: $('#lfGroup', m).value.trim(), title: $('#lfName', m).value.trim(), desc: $('#lfDesc', m).value.trim(), url: $('#lfUrl', m).value.trim(), on: $('#lfOn', m).classList.contains('on') };
+    if (f.title.length < 2) { toast('이름을 적어 주세요'); return $('#lfName', m).focus(); }
+    if (f.url && !/^https?:\/\/\S+$/i.test(f.url)) { toast('링크는 https:// 로 시작하는 주소를 적어 주세요'); return $('#lfUrl', m).focus(); }
+    if (!f.url && !pick.keepIds().length && !pick.fresh().length) { toast('링크나 사진 중 하나는 넣어 주세요'); return; }
+    busy(save, true);
+    call('adminLinkSave', Object.assign({ token: A.token, id: l ? l.id : '', name: l ? l.name : '', keepPhotos: pick.keepIds(), photos: pick.fresh() }, f)).then(function (r) {
+      closeOverlay(m); toast(l ? '혜택을 고쳤어요' : '혜택을 넣었어요'); A.data.links = r.links; replaceAndKeepScroll();
+    }).catch(function (err) { busy(save, false); onAuthFail(err); });
+  };
+  openOverlay(m);
+}
+function deleteLink(id, btn) {
+  var l = findAdminLink(id); if (!l) return;
+  ask('이 혜택을 지울까요?', '"' + l.name + '"이(가) 시트에서 지워지고 사진도 함께 지워져요. 잠깐 숨기려면 [고치기]에서 [학우 화면에 보이기]를 꺼 주세요.', '혜택 지우기').then(function (yes) {
+    if (!yes) return; busy(btn, true);
+    call('adminLinkDelete', { token: A.token, id: l.id, name: l.name }).then(function (r) { toast('혜택을 지웠어요'); A.data.links = r.links; replaceAndKeepScroll(); })
+      .catch(function (err) { busy(btn, false); onAuthFail(err); });
+  });
+}
+function faqPane(d) {
+  var list = d.faq || [];
+  return '<button class="btn primary" style="margin-top:12px" onclick="openFaqForm()">' + I.plus.replace('<svg', '<svg width="20" height="20"') + ' 질문 넣기</button>' +
+    (list.length ? list.map(function (x) {
+      return '<div class="rc' + (x.on ? '' : ' dim') + '"><div class="row"><span class="chip mute">' + esc(x.category) + '</span><b class="grow nm" style="white-space:normal">' + esc(x.q) + '</b>' + (x.on ? '' : '<span class="chip mute">숨김</span>') + '</div>' +
+        '<div class="quote" style="white-space:pre-wrap">' + esc(x.a) + '</div>' +
+        '<div class="acts"><button class="btn line" onclick="deleteFaq(\'' + jsq(x.id) + '\',this)">지우기</button><button class="btn line" onclick="openFaqForm(\'' + jsq(x.id) + '\')">고치기</button></div></div>';
+    }).join('') : empty('질문이 없어요')) +
+    '<p class="foot">순서가 작은 질문이 위에 보여요. 화면 아래 [찾는 답이 없나요?]에는 시트 [설정]의 \'문의 연락처\'가 보여요</p>';
+}
+function openFaqForm(id) {
+  var x = id ? (A.data.faq || []).filter(function (f) { return f.id === id; })[0] : null;
+  var cats = []; (A.data.faq || []).forEach(function (f) { if (cats.indexOf(f.category) < 0) cats.push(f.category); });
+  var v = x || { category: cats[0] || '기타', q: '', a: '', order: (A.data.faq || []).length + 1, on: true };
+  var m = document.createElement('div'); m.className = 'overlay sheet-up';
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fqT"><div class="row"><b id="fqT" class="grow" style="font-size:19px">' + (x ? '질문 고치기' : '질문 넣기') + '</b><button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
+    '<div class="due-row" style="margin-top:14px"><label class="field" style="margin:0"><span>분류</span><input id="fqCat" maxlength="12" list="fqCats" value="' + esc(v.category) + '"><datalist id="fqCats">' + cats.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></label>' +
+    '<label class="field" style="margin:0"><span>순서</span><input id="fqOrder" inputmode="numeric" maxlength="3" value="' + esc(v.order === 999 ? '' : v.order) + '"></label></div>' +
+    '<label class="field" style="margin-top:14px"><span>질문</span><input id="fqQ" maxlength="80" placeholder="예: 과방은 몇 시까지 열려 있나요?" value="' + esc(v.q) + '"></label>' +
+    '<label class="field"><span>답변</span><textarea id="fqA" maxlength="1000" style="min-height:120px">' + esc(v.a) + '</textarea></label>' +
+    '<button type="button" class="agree' + (v.on ? ' on' : '') + '" id="fqOn" aria-pressed="' + !!v.on + '"><span class="check">' + I.check + '</span><div><b>학우 화면에 보이기</b><small>끄면 숨겨요(지우지 않아요)</small></div></button>' +
+    '<button class="btn primary" id="fqSave" style="margin-top:16px">' + (x ? '고친 내용 저장하기' : '질문 넣기') + '</button></div>';
+  m.onclick = function (e) {
+    if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
+    var t = e.target.closest('#fqOn'); if (t) { t.classList.toggle('on'); t.setAttribute('aria-pressed', t.classList.contains('on')); return; }
+    var save = e.target.closest('#fqSave'); if (!save) return;
+    var f = { category: $('#fqCat', m).value.trim() || '기타', order: $('#fqOrder', m).value.trim(), q: $('#fqQ', m).value.trim(), a: $('#fqA', m).value.trim(), on: $('#fqOn', m).classList.contains('on') };
+    if (f.q.length < 4) { toast('질문을 적어 주세요'); return $('#fqQ', m).focus(); }
+    if (f.a.length < 2) { toast('답변을 적어 주세요'); return $('#fqA', m).focus(); }
+    busy(save, true);
+    call('adminFaqSave', Object.assign({ token: A.token, id: x ? x.id : '' }, f)).then(function (r) {
+      closeOverlay(m); toast(x ? '질문을 고쳤어요' : '질문을 넣었어요'); A.data.faq = r.faq; replaceAndKeepScroll();
+    }).catch(function (err) { busy(save, false); onAuthFail(err); });
+  };
+  openOverlay(m);
+}
+function deleteFaq(id, btn) {
+  var x = (A.data.faq || []).filter(function (f) { return f.id === id; })[0]; if (!x) return;
+  ask('이 질문을 지울까요?', '"' + x.q + '"', '질문 지우기').then(function (yes) {
+    if (!yes) return; busy(btn, true);
+    call('adminFaqDelete', { token: A.token, id: id }).then(function (r) { toast('질문을 지웠어요'); A.data.faq = r.faq; replaceAndKeepScroll(); })
+      .catch(function (err) { busy(btn, false); onAuthFail(err); });
+  });
+}
+
+/* ── 운영 통계 ── */
+SECTIONS.stats = function () {
+  var St = A.stats;
+  var today = ymdLocal(new Date()), from = (St && St.from) || A.statFrom || '', to = (St && St.to) || today;
+  var html = '<div class="field" style="margin-top:12px"><span>기간 · 비워 두면 이번 학기</span><div class="due-row"><input id="stFrom" type="date" aria-label="시작" value="' + esc(from) + '"><input id="stTo" type="date" aria-label="끝" value="' + esc(to) + '"></div>' +
+    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn sm soft" onclick="loadStats(this,true)">이번 학기</button><button class="btn sm primary" onclick="loadStats(this)">보기</button></div></div>';
+  if (!St) return html + '<div id="pane">' + (A.statsLoading ? '<div class="list"><div class="skel"></div><div class="skel"></div></div>' : '<p class="foot">[보기]를 누르면 기간 안의 대여·강의실·건의·공지 숫자를 모아 보여 줘요</p>') + '</div>';
+  var bar = function (list, max) {
+    max = max || Math.max.apply(null, list.map(function (x) { return x.n; }).concat([1]));
+    return '<div class="bars">' + list.map(function (x) { return '<div class="bar-row"><span class="bl">' + esc(x.name) + '</span><span class="bt"><i style="width:' + Math.max(3, Math.round(x.n / max * 100)) + '%"></i></span><b>' + x.n + '</b></div>'; }).join('') + '</div>';
+  };
+  var hours = St.room.byHour.map(function (n, h) { return { name: h + '시', n: n }; }).filter(function (x, h) { return h >= 7 && h <= 23; });
+  var wnames = ['일', '월', '화', '수', '목', '금', '토'], wd = St.room.byWday.map(function (n, i) { return { name: wnames[i], n: n }; });
+  var kpi = function (label, v, sub) { return '<div class="stat"><small>' + label + '</small><b>' + v + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; };
+  return html + '<div id="pane"><p class="hint" style="margin:14px 4px 0">' + esc(St.from) + ' ~ ' + esc(St.to) + '</p>' +
+    '<div class="h2">물품대여</div><div class="stats">' + kpi('대여', St.rent.total + '건', St.rent.people + '명') + kpi('연체', St.rent.late + '건', St.rent.total ? Math.round(St.rent.late / St.rent.total * 100) + '%' : '') + kpi('분실', St.rent.lost + '건') + '</div>' +
+    (St.rent.topItems.length ? '<div class="card stat-card"><b>많이 빌린 물품</b>' + bar(St.rent.topItems) + '</div>' : '') +
+    (St.rent.byMonth.length > 1 ? '<div class="card stat-card"><b>달마다</b>' + bar(St.rent.byMonth) + '</div>' : '') +
+    '<div class="h2">강의실</div><div class="stats">' + kpi('예약', St.room.total + '건', St.room.people + '명') + kpi('사용', St.room.hours + '시간') + kpi('취소·경고', St.room.cancel + '·' + St.room.warn) + '</div>' +
+    (St.room.total ? '<div class="card stat-card"><b>시간대별 사용 (시간)</b>' + bar(hours) + '</div><div class="card stat-card"><b>요일별 사용 (시간)</b>' + bar(wd) + '</div>' : '') +
+    '<div class="h2">건의 · 회원 · 공지</div><div class="stats">' + kpi('건의', St.sug.total + '건', '완료 ' + St.sug.done) + kpi('새 회원', St.members.joined + '명', '전체 ' + St.members.total) + kpi('공지', St.notice.total + '개') + '</div>' +
+    (St.sug.byCategory.length ? '<div class="card stat-card"><b>건의 종류</b>' + bar(St.sug.byCategory) + '</div>' : '') +
+    (St.notice.reads.length ? '<div class="card stat-card"><b>많이 읽은 공지 (읽은 학우 수)</b>' + bar(St.notice.reads.map(function (x) { return { name: x.title, n: x.n }; }), St.members.total || null) + '</div>' : '') +
+    '<button class="btn soft" style="margin-top:16px" onclick="downloadStats()">학기 보고서용 CSV 내려받기</button>' +
+    '<p class="foot">CSV에는 이름·학번이 들어 있어요. 학생회 밖으로 보내지 말아 주세요. 엑셀·구글 시트에서 열 수 있어요</p></div>';
+};
+function loadStats(btn, term) {
+  var from = term ? '' : ($('#stFrom') && $('#stFrom').value) || '', to = term ? '' : ($('#stTo') && $('#stTo').value) || '';
+  busy(btn, true); A.statsLoading = true;
+  call('adminStats', { token: A.token, from: from, to: to }).then(function (r) { A.stats = r; A.statsLoading = false; A.anim = 'tab'; render(); })
+    .catch(function (err) { A.statsLoading = false; busy(btn, false); onAuthFail(err); });
+}
+function csvCell(v) { var s = String(v == null ? '' : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function downloadStats() {
+  var St = A.stats; if (!St) return;
+  var rows = [['바탕화면 운영 통계', St.from + ' ~ ' + St.to], [],
+    ['물품대여', '대여 건수', St.rent.total], ['', '빌린 학우 수', St.rent.people], ['', '연체', St.rent.late], ['', '분실', St.rent.lost],
+    ['강의실', '예약 건수', St.room.total], ['', '사용 시간', St.room.hours], ['', '취소', St.room.cancel], ['', '원상복구 안 됨', St.room.warn],
+    ['건의', '접수', St.sug.total], ['', '완료', St.sug.done], ['회원', '새 회원', St.members.joined], ['', '전체 회원', St.members.total], ['공지', '올린 공지', St.notice.total], [],
+    ['많이 빌린 물품']].concat(St.rent.topItems.map(function (x) { return ['', x.name, x.n]; }))
+    .concat([[], ['대여 기록'], ['대여일시', '물품번호', '품목', '구분', '이름', '학번', '상태', '반납기한', '반납일시', '비고']]).concat(St.raw.rentals)
+    .concat([[], ['강의실 예약 기록'], ['날짜', '시간', '사용 시간', '인원', '이름', '학번', '상태', '사용 목적']]).concat(St.raw.rooms);
+  var csv = '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'batang-stats_' + St.from + '_' + St.to + '.csv'; // 브라우저에 따라 한글 파일 이름이 'download'로 바뀌어 영어로 둔다
+  document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast('CSV를 내려받았어요');
+}
+
+setupHelp(adminHelp, function () { return { items: 'items', rooms: 'rooms', sug: 'sug', notices: 'notices', members: 'members', cal: 'v9', guide: 'v9', stats: 'v9' }[A.sec] || 'daily'; },
+  function () { return '관리자 · ' + ({ items: '물품', rooms: '강의실', sug: '건의', notices: '공지', members: '회원', cal: '일정', guide: '혜택·질문', stats: '통계' }[A.sec] || '') + ' · ' + (A.tab[A.sec] || ''); });
 
 render();
 /* 1분마다 새로 받는다. 창이 열려 있거나, 입력 중이거나, 쓰던 답변·메모가 있으면 미룬다 */

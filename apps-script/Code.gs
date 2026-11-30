@@ -444,6 +444,10 @@ function apiHome_(p) {
     out.roomMine = roomMineOf_(me.studentId, rooms);
     var want = (p.codes || []).slice(0, 20).map(function (c) { return String(c).replace(/[^A-Za-z0-9]/g, '').toUpperCase(); });
     out.notices = noticeBrief_();
+    try { // 알림함: 오늘·내일·모레의 학과 일정
+      var t0 = ymd_(new Date()), t2 = ymd_(addDays_(new Date(), 2));
+      out.events = readEvents_().filter(function (e) { return e.on && e.end >= t0 && e.date <= t2; }).map(publicEvent_);
+    } catch (e) { out.events = []; }
     out.answered = want.length ? readSuggestions_().filter(function (s) { return want.indexOf(s.code) >= 0 && s.status === SUGGEST_STATUS.DONE && s.answer; })
       .map(function (s) { return s.code; }) : [];
   }
@@ -758,7 +762,7 @@ function dueRel_(d) {
 function publicRental_(r) {
   return {
     rid: r.rid, itemId: r.itemId, itemName: r.itemName, type: r.type,
-    rentedAt: fmtDate_(r.rentedAt), due: fmtDate_(r.due), dueRel: dueRel_(r.due), status: r.status,
+    rentedAt: fmtDate_(r.rentedAt), due: fmtDate_(r.due), dueYmd: r.due ? ymd_(r.due) : '', dueRel: dueRel_(r.due), status: r.status,
     overdue: r.status === RENT_STATUS.OUT && isOverdue_(r.due), daysLate: daysLate_(r.due)
   };
 }

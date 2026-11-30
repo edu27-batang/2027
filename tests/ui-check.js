@@ -13,7 +13,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
   await new Promise(r => setTimeout(r, 900));
   const b = await chromium.launch();
   try {
-    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true });
     const pg = await ctx.newPage(); const errs = [];
     pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); }); // 글꼴 등 바깥 주소가 막힌 환경은 넘어간다
     await pg.addInitScript(() => { try { localStorage.setItem('bth_intro', '1'); localStorage.setItem('bth_a2hs', '1'); } catch (e) { } });
@@ -85,6 +85,45 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     ok(await view() === 'rented', '물품 빌리기가 끝까지 된다');
     await pg.click('.bottom .btn'); await settle(); ok(await view() === 'home', '확인을 누르면 홈으로');
 
+    console.log('\n■ V9 학우 화면: 알림함 · 달력 · 자주 묻는 질문 · 내 정보 · 혜택 사진');
+    await pg.evaluate(() => { localStorage.removeItem('bth_alSeen'); home(); }); await settle(); await pg.waitForTimeout(300);
+    ok(await pg.locator('#bellBtn i').count() === 1, '홈 종에 빨간 숫자(볼 알림)가 있다');
+    await pg.click('#bellBtn'); await pg.waitForSelector('.al-list');
+    const al = await pg.$$eval('.al-list .qbar b', els => els.map(e => e.textContent));
+    ok(al.some(t => /내일 · 교육학과 개강 총회/.test(t)), '알림함에 내일 학과 일정이 보인다 (' + al.length + '개)');
+    await shot('10-alerts');
+    await pg.click('.overlay [data-x]'); await pg.waitForTimeout(300);
+    ok(await pg.locator('#bellBtn i').count() === 0, '알림함을 한 번 열면 숫자가 사라진다');
+    await pg.click('.more-btn:has-text("학과 달력")'); await settle(); await pg.waitForSelector('.cgrid .cd');
+    await pg.waitForFunction(() => document.querySelectorAll('.cd .dots i').length > 0);
+    ok(await pg.locator('.cd.today.on').count() === 1, '달력은 오늘이 골라진 채 열린다');
+    ok(await pg.locator('.cd .dots i').count() >= 1 && /개강 총회/.test(await pg.textContent('#calAgenda')) && /반납/.test(await pg.textContent('#calAgenda')), '날짜에 점이 찍히고, 다가오는 일정에 학과 일정·내 반납일이 보인다');
+    await shot('11-calendar');
+    const tomorrow = await pg.evaluate(() => ymdToday(1));
+    if (tomorrow.slice(0, 7) === await pg.evaluate(() => S.calMonth)) { await pg.click('.cd[data-d="' + tomorrow + '"]'); ok(/개강 총회/.test(await pg.textContent('#calAgenda')), '날짜를 누르면 그날 일정이 아래에 보인다'); }
+    else ok(true, '날짜를 누르면 그날 일정이 아래에 보인다 (내일이 다음 달이라 건너뜀)');
+    await pg.click('.cal-head [aria-label="다음 달"]'); ok(/\d+년 \d+월/.test(await pg.textContent('#calTitle')), '다음 달로 넘긴다');
+    await pg.click('.top .icon-btn[aria-label="뒤로"]'); await settle();
+    await pg.click('.more-btn:has-text("자주 묻는 질문")'); await settle(); await pg.waitForSelector('.faq details');
+    ok(await pg.textContent('.faq summary >> nth=0') !== '' && /과방은 언제/.test(await pg.textContent('#faqBox')), '자주 묻는 질문이 분류별로 보인다');
+    await pg.fill('#faq_q', '비밀번호'); ok(await pg.locator('.faq details').count() === 1 && await pg.locator('.faq details[open]').count() === 1, '찾으면 맞는 질문만 펼쳐서 보인다');
+    await shot('12-faq');
+    await pg.evaluate(() => home()); await settle();
+    await pg.click('.me-chip'); await settle(); await pg.waitForSelector('.hist-sum'); await pg.waitForSelector('.pref');
+    ok(await pg.locator('.hrow').count() >= 2, '내 정보에 지난 대여 기록이 보인다');
+    await pg.click('.pref >> nth=1'); await pg.waitForFunction(() => /껐어요/.test(document.querySelector('#toast').textContent));
+    ok(await pg.getAttribute('.pref >> nth=1', 'aria-checked') === 'false', '알림 설정을 끄면 바로 저장된다');
+    await shot('13-profile');
+    await pg.evaluate(() => { S.links = [{ group: '도서관', items: [{ id: 'L9', name: '도서관 DB 찾아가기', desc: '로그인 후 순서', url: 'https://lib.kookmin.ac.kr', photos: [{ id: 'a', thumb: 'img/og-image.png', view: 'img/og-image.png' }, { id: 'b', thumb: 'img/icon-512.png', view: 'img/icon-512.png' }] }] }]; stack = ['home']; go('links'); });
+    await settle(); await pg.click('button.lk'); await pg.waitForSelector('.lk-photos img');
+    ok(await pg.locator('.lk-photos .lk-ph').count() === 2 && await pg.locator('.lk-sheet a.btn').count() === 1, '사진이 있는 혜택은 안내 사진과 [바로 가기]를 먼저 보여 준다');
+    await shot('14-link-photos');
+    await pg.click('.lk-ph >> nth=0'); await pg.waitForSelector('.vw-img img');
+    await pg.click('.vw-nav.next'); ok(/2 \/ 2/.test(await pg.textContent('.vw-top')), '사진을 크게 보고 다음 사진으로 넘긴다');
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(250); ok(await pg.locator('.overlay.viewer').count() === 0, 'Esc로 사진 창을 닫는다');
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(250);
+    await pg.evaluate(() => { S.links = null; home(); }); await settle();
+
     console.log('\n■ 동작 줄이기 설정');
     const c2 = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }); const p2 = await c2.newPage();
     await p2.addInitScript(() => { try { localStorage.setItem('bth_intro', '1'); } catch (e) { } });
@@ -110,6 +149,31 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.click('.stat:has-text("내린 공지")'); ok(await pg.locator('#pane .rc').count() === 1, '내린 공지는 [내린 공지]로 간다');
     await pg.click('#pane button:has-text("다시 게시")'); await pg.waitForFunction(() => /없어요/.test(document.querySelector('#pane').textContent));
     ok(true, '다시 게시할 수 있다');
+    console.log('\n■ V9 관리자 화면: 일정 · 혜택·질문 · 통계 · 공지 읽음');
+    await pg.click('.seg button:has-text("공지")'); await pg.click('.stat:has-text("진행 중")'); await pg.waitForSelector('#pane .rc');
+    ok(/읽음 \d+\/2명/.test(await pg.textContent('#pane')), '공지 카드에 읽은 학우 수가 보인다');
+    await pg.click('text=새 공지 쓰기'); await pg.waitForSelector('#nfPics .pp-add');
+    ok(await pg.locator('#nfPub').count() === 1 && await pg.locator('#nfMail').count() === 1, '공지 쓰기에 사진·게시 시각·메일 보내기가 있다');
+    await pg.click('.overlay [data-x]'); await pg.waitForTimeout(250);
+    await pg.click('.seg button:has-text("일정")'); await pg.waitForSelector('#pane .rc');
+    ok(await pg.locator('#pane .rc').count() === 2, '학과 일정 2개');
+    await pg.click('text=일정 넣기'); await pg.waitForSelector('#evTitle'); await pg.fill('#evTitle', '겨울방학 시작'); await pg.click('#evCat button:has-text("방학")'); await pg.click('#evSave');
+    await pg.waitForFunction(() => document.querySelectorAll('#pane .rc').length === 3); ok(true, '일정을 넣으면 목록에 바로 보인다');
+    await shot('15-admin-cal');
+    await pg.click('.seg button:has-text("혜택·질문")'); await pg.waitForSelector('#pane .rc');
+    await pg.click('text=혜택 넣기'); await pg.waitForSelector('#lfName'); await pg.fill('#lfName', '사진만 있는 혜택'); await pg.click('#lfSave');
+    ok(/링크나 사진/.test(await pg.textContent('#toast')), '링크도 사진도 없으면 넣지 않는다');
+    await pg.setInputFiles('#lfPics input[type=file]', path.join(__dirname, '..', 'img', 'og-image.png')); await pg.waitForSelector('#lfPics .pp-i.new');
+    await shot('16-admin-link-form');
+    await pg.click('#lfSave'); await pg.waitForFunction(() => /사진만 있는 혜택/.test(document.querySelector('#pane').textContent));
+    ok(/사진 1장/.test(await pg.textContent('#pane .rc:has-text("사진만 있는 혜택")')), '사진을 올린 혜택이 목록에 보인다');
+    await pg.click('.tabs button:has-text("자주 묻는 질문")'); ok(await pg.locator('#pane .rc').count() >= 9, '자주 묻는 질문 목록');
+    await pg.click('.seg button:has-text("통계")'); await pg.click('#pane ~ * button, .btn:has-text("이번 학기")').catch(() => { });
+    await pg.waitForSelector('.stat-card', { timeout: 5000 });
+    ok(await pg.locator('.bar-row').count() > 3, '통계: 이번 학기 숫자와 막대가 보인다');
+    const dl = pg.waitForEvent('download'); await pg.click('text=학기 보고서용 CSV 내려받기'); const file = await dl;
+    ok(/\.csv$/.test(file.suggestedFilename()), 'CSV를 내려받는다 (' + file.suggestedFilename() + ')');
+    await shot('17-admin-stats');
     ok(errs.length === 0, '브라우저 오류 없음' + (errs.length ? ': ' + errs.slice(0, 3).join(' / ') : ''));
   } catch (e) { fail++; console.log('  실패  점검이 중간에 멈췄어요: ' + e.message.split('\n')[0]); }
   await b.close(); srv.kill();

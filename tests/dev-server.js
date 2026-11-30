@@ -26,6 +26,12 @@ function seed() {
   n({ category: '학생회', title: '과방 이용 수칙', deadline: '', content: '1. 쓴 자리는 정리해요.\n2. 음식물은 지정된 통에 버려요.\n3. 밤 10시 이후에는 소등해요.' });
   n({ category: '학사', title: '졸업 요건 한눈에 보기', deadline: '', content: '졸업 이수 학점과 필수 과목은 학과 홈페이지 [학사 안내]를 확인해 주세요.' });
   n({ category: '행사', title: '교육 현장 전문가 초청 특강', deadline: e.ymd(-4), content: '성황리에 마쳤어요. 참석해 준 학우들 고마워요.' });
+  // V9: 학과 일정 · 자주 묻는 질문 · 지난 기록
+  e.ok('adminEventSave', { token: at, date: e.ymd(1), title: '교육학과 개강 총회', category: '행사', desc: '저녁 6시, 북악관 1005호' });
+  e.ok('adminEventSave', { token: at, date: e.ymd(12), end: e.ymd(18), title: '2학기 기말고사', category: '시험' });
+  e.ok('adminFaqSave', { token: at, category: '기타', q: '과방은 언제 열려 있나요?', a: '평일 오전 9시부터 밤 10시까지 열려 있어요.', order: 0 });
+  e.add('대여기록', { '상태': '반납완료', '물품번호': 'B-002', '품목': '교육심리학', '구분': '전공서적', '이름': '이학우', '학번': '20260002', '이메일': 'student@kookmin.ac.kr',
+    '대여ID': 'R-old1', '대여일시': new Date(Date.now() - 20 * 86400000), '반납기한': new Date(Date.now() - 13 * 86400000), '반납신청일시': new Date(Date.now() - 14 * 86400000), '반납확인일시': new Date(Date.now() - 14 * 86400000) });
   e.mails.length = 0;
   return e;
 }
