@@ -1,8 +1,21 @@
 /* 바탕화면 관리자 화면 (V9): 물품 · 강의실 · 건의 · 공지 · 일정 · 혜택·질문 · 회원 · 통계
  * 버튼을 누르면 카드가 바로 정리되고, 전체 새로고침은 뒤에서 한다. 쓰던 답변·메모는 자동 새로고침에 지워지지 않는다. */
-var A = { token: null, data: null, sec: 'items', tab: { items: 'pending', rooms: 'toCheck', sug: 'open', notices: 'live', guide: 'links' }, drafts: {}, members: null, memberQ: '' };
+var A = { token: null, data: null, sec: 'today', tab: { items: 'pending', rooms: 'toCheck', sug: 'open', notices: 'live', guide: 'links' }, drafts: {}, members: null, memberQ: '' };
 try { A.token = sessionStorage.getItem('bth_admin'); } catch (e) { }
 try { var s0 = sessionStorage.getItem('bth_admin_sec'); if (s0) A.sec = s0; } catch (e) { }
+/*
+ * 관리자 화면 구역(V9): 매일 보는 [오늘 할 일]을 맨 앞에, 가끔 쓰는 것은 [소식]·[더보기] 안의 작은 탭으로 묶는다.
+ * A.sec는 지금 보는 화면(오늘 할 일·물품·강의실·공지·캘린더·건의·혜택·질문·회원·통계), GROUPS는 위쪽 구역 버튼.
+ */
+var GROUPS = [
+  { key: 'today', label: '오늘 할 일', secs: ['today'] },
+  { key: 'items', label: '물품', secs: ['items'] },
+  { key: 'rooms', label: '강의실', secs: ['rooms'] },
+  { key: 'news', label: '소식', secs: ['notices', 'cal'], names: ['공지', '캘린더'] },
+  { key: 'more', label: '더보기', secs: ['sug', 'guide', 'members', 'stats'], names: ['건의', '혜택·질문', '회원', '통계'] }
+];
+function groupOf(sec) { return GROUPS.filter(function (g) { return g.secs.indexOf(sec) >= 0; })[0] || GROUPS[0]; }
+A.lastIn = {};
 
 function render() {
   if (!A.token) return renderLogin();
@@ -14,10 +27,15 @@ function render() {
   var html = adminTop();
   if (!d.webUrlSet) html += note('시트 [설정]의 웹앱 주소가 비어 있어요. GitHub 주소를 적어야 메일 속 링크와 비밀번호 재설정이 돼요.');
   if (!d.adminEmailsSet) html += note('관리자 이메일이 비어 있어 알림 메일을 받을 수 없어요. 시트의 [설정]에 적어 주세요.');
-  html += '<div class="seg" style="margin-top:10px">' + secBtn('items', '물품', cnt.items) + secBtn('rooms', '강의실', cnt.rooms) + secBtn('sug', '건의', cnt.sug) + secBtn('notices', '공지') + secBtn('cal', '캘린더') + secBtn('guide', '혜택·질문') + secBtn('members', '회원') + secBtn('stats', '통계') + '</div>';
+  if (!SECTIONS[A.sec]) A.sec = 'today';
+  var grp = groupOf(A.sec), gcnt = { today: total, items: cnt.items, rooms: cnt.rooms };
+  html += '<div class="seg groups" style="margin-top:10px">' + GROUPS.map(function (g) { return grpBtn(g, gcnt[g.key]); }).join('') + '</div>';
+  if (grp.secs.length > 1) html += '<div class="subsec" role="tablist">' + grp.secs.map(function (k, i) {
+    return '<button role="tab" aria-selected="' + (A.sec === k) + '" class="' + (A.sec === k ? 'on' : '') + '" onclick="setSec(\'' + k + '\')">' + grp.names[i] + (k === 'sug' && cnt.sug ? ' <span class="chip bad" style="height:20px;padding:0 6px">' + cnt.sug + '</span>' : '') + '</button>';
+  }).join('') + '</div>';
   if (d.mail && d.mail.skipped) html += note('오늘 메일 한도가 모자라 ' + d.mail.skipped + '통을 보내지 못했어요. 한도는 그날 첫 메일을 보낸 때부터 24시간 뒤에 다시 채워져요.');
   else if (d.mail && d.mail.left != null && d.mail.left < 15) html += note('오늘 보낼 수 있는 메일이 ' + d.mail.left + '통 남았어요.');
-  html += (SECTIONS[A.sec] || SECTIONS.items)(d);
+  html += SECTIONS[A.sec](d);
   html += '<p class="foot">' + (d.mail && d.mail.left != null ? '오늘 남은 메일 ' + d.mail.left + '통 · ' : '') + '관리자 즉시 알림 ' + (d.adminNotify ? '켜짐' : '꺼짐(아침 요약만)') + '</p>';
   $('#app').innerHTML = html;
   restoreDrafts();
@@ -33,7 +51,14 @@ function render() {
 }
 function note(t) { return '<div class="note"><b class="mk">!</b><div>' + t + '</div></div>'; }
 function secBtn(k, label, n) { return '<button class="' + (A.sec === k ? 'on' : '') + '" onclick="setSec(\'' + k + '\')">' + label + (n ? ' <span class="chip bad" style="height:20px;padding:0 6px;margin-left:2px">' + n + '</span>' : '') + '</button>'; }
-function setSec(k) { A.sec = k; A.anim = 'sec'; try { sessionStorage.setItem('bth_admin_sec', k); } catch (e) { } render(); }
+function grpBtn(g, n) {
+  return '<button class="' + (groupOf(A.sec).key === g.key ? 'on' : '') + '" onclick="setGroup(\'' + g.key + '\')">' + g.label + (n ? ' <span class="chip bad" style="height:20px;padding:0 6px;margin-left:2px">' + n + '</span>' : '') + '</button>';
+}
+function setGroup(key) {
+  var g = GROUPS.filter(function (x) { return x.key === key; })[0]; if (!g) return;
+  setSec(A.lastIn[key] && g.secs.indexOf(A.lastIn[key]) >= 0 ? A.lastIn[key] : g.secs[0]);
+}
+function setSec(k) { A.sec = k; A.lastIn[groupOf(k).key] = k; A.anim = 'sec'; try { sessionStorage.setItem('bth_admin_sec', k); } catch (e) { } render(); }
 function adminTop() {
   var d = A.data || {};
   return '<div class="top"><div class="brand">' + logoHw(132, 'top-logo') + '<span>관리자</span></div><div class="row" style="gap:4px">' +
@@ -54,6 +79,25 @@ function empty(t) { return '<div class="card empty" style="margin-top:10px">' + 
 function who(r) { return esc(r.name) + ' · ' + esc(r.studentId) + ' · <a href="tel:' + esc(r.phone) + '">' + esc(r.phone) + '</a>'; }
 
 var SECTIONS = {
+  /* ───────── 오늘 할 일: 처리할 것만 한곳에. 각 카드에서 바로 처리한다 ───────── */
+  today: function (d) {
+    var R = d.rooms, S2 = d.suggestions;
+    var parts = [
+      ['반납 확인', d.pending.length, function () { return ITEM_PANES.pending(d); }, '물품이 제자리에 있는지 보고 [확인]'],
+      ['물품 신고', d.reports.open.length, function () { return ITEM_PANES.reports(d); }, '빌리기 직전 학우가 알려 온 물품 상태'],
+      ['퇴실 확인', R.toCheck.length, function () { return ROOM_PANES.toCheck(R); }, '퇴실 사진을 원본과 비교'],
+      ['새 건의', S2.open.length, function () { return SUG_OPEN(S2.open); }, '답변을 적고 [답변 보내기]'],
+      ['연체', d.overdue.length, function () { return ITEM_PANES.overdue(d); }, '반납 기한이 지난 물품'],
+      ['퇴실 사진 없음', R.noPhoto.length, function () { return ROOM_PANES.noPhoto(R); }, '사용 시간이 끝났는데 사진이 없어요']
+    ].filter(function (p) { return p[1] > 0; });
+    var sum = parts.reduce(function (a, p) { return a + p[1]; }, 0);
+    if (!sum) return '<div id="pane"><div class="done today-done">' + taang('thanks', 120) + '<h2 class="title" style="font-size:22px;margin-top:10px">오늘 처리할 일이 없어요</h2>' +
+      '<p class="lead">새로 들어오면 여기에 모여요. 아침 9시 메일로도 알려 드려요.</p></div></div>';
+    return '<div class="today-chips">' + parts.map(function (p, i) { return '<a class="chip ' + (i < 4 ? 'bad' : 'warn') + '" href="#td' + i + '">' + p[0] + ' ' + p[1] + '</a>'; }).join('') + '</div>' +
+      '<div id="pane">' + parts.map(function (p, i) {
+        return '<div class="today-h" id="td' + i + '"><b>' + p[0] + '</b><span class="chip ' + (i < 4 ? 'bad' : 'warn') + '">' + p[1] + '</span><small class="grow">' + p[3] + '</small></div>' + p[2]();
+      }).join('') + '</div>';
+  },
   /* ───────── 물품 ───────── */
   items: function (d) {
     return stats([{ key: 'pending', label: '반납 확인', n: d.pending.length, hot: d.pending.length > 0 },
@@ -700,7 +744,7 @@ function copyUrl() {
 function adminHelp() {
   var d = A.data || {}, R = d.rooms || {}, days = R.banDays || 7, bd = d.rentBanDays || 7;
   return [
-    { key: 'daily', title: '매일 할 일', html: '<ol><li>아침 9시에 <b>오늘 확인할 것</b> 메일이 와요.</li><li>과방·강의실에 들를 때 이 화면의 빨간 숫자부터 처리해요.</li><li>물품은 [반납 확인]·[신고], 강의실은 [퇴실 확인]·[사진 없음], 건의는 [새 건의] 순서로 보면 돼요.</li><li>위쪽 표 아이콘을 누르면 시트가 바로 열려요.</li></ol>' },
+    { key: 'daily', title: '매일 할 일', html: '<p>관리자 화면은 <b>오늘 할 일 · 물품 · 강의실 · 소식(공지·캘린더) · 더보기(건의·혜택·질문·회원·통계)</b>로 나뉘어요. 매일은 <b>[오늘 할 일]</b>만 보면 돼요. 반납 확인·물품 신고·퇴실 확인·새 건의·연체·퇴실 사진 없음이 한곳에 모이고, 카드에서 바로 처리해요.</p><ol><li>아침 9시에 <b>오늘 확인할 것</b> 메일이 와요.</li><li>과방·강의실에 들를 때 이 화면의 빨간 숫자부터 처리해요.</li><li>물품은 [반납 확인]·[신고], 강의실은 [퇴실 확인]·[사진 없음], 건의는 [새 건의] 순서로 보면 돼요.</li><li>위쪽 표 아이콘을 누르면 시트가 바로 열려요.</li></ol>' },
     { key: 'items', title: '물품', html: '<ul><li><b>확인</b>: 물품이 제자리에 있으면 눌러요. 학우에게 반납 완료 메일이 가요.</li><li><b>자리에 없어요</b>: 다시 대여 중으로 돌리고 학우에게 알려요.</li>' +
       '<li><b>이번 학기 연체 N회</b> 빨간 칩: 이 학우가 이번 학기에 늦게 반납한 횟수예요. ' + (d.lateLimit || 3) + '회가 되면 반납 확인 순간 자동으로 ' + bd + '일 정지돼요.</li>' +
       '<li><b>메모</b>: 물품 상태 옆 [메모]로 적으면 시트 [물품] 메모 칸에 날짜와 함께 쌓여요(물품 이력).</li>' +
@@ -1088,8 +1132,8 @@ function downloadStats() {
   toast('CSV를 내려받았어요');
 }
 
-setupHelp(adminHelp, function () { return { items: 'items', rooms: 'rooms', sug: 'sug', notices: 'notices', members: 'members', cal: 'v9', guide: 'v9', stats: 'v9' }[A.sec] || 'daily'; },
-  function () { return '관리자 · ' + ({ items: '물품', rooms: '강의실', sug: '건의', notices: '공지', members: '회원', cal: '캘린더', guide: '혜택·질문', stats: '통계' }[A.sec] || '') + ' · ' + (A.tab[A.sec] || ''); });
+setupHelp(adminHelp, function () { return { today: 'daily', items: 'items', rooms: 'rooms', sug: 'sug', notices: 'notices', members: 'members', cal: 'v9', guide: 'v9', stats: 'v9' }[A.sec] || 'daily'; },
+  function () { return '관리자 · ' + ({ today: '오늘 할 일', items: '물품', rooms: '강의실', sug: '건의', notices: '공지', members: '회원', cal: '캘린더', guide: '혜택·질문', stats: '통계' }[A.sec] || '') + ' · ' + (A.tab[A.sec] || ''); });
 
 render();
 /* 1분마다 새로 받는다. 창이 열려 있거나, 입력 중이거나, 쓰던 답변·메모가 있으면 미룬다 */

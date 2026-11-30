@@ -144,7 +144,13 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
 
     console.log('\n■ 관리자 화면');
     await pg.goto(BASE + '/admin.html'); await pg.fill('#a_sid', '20260001'); await pg.fill('#a_pw', '123456'); await pg.click('#loginBtn');
-    await pg.waitForSelector('.seg'); await pg.click('.seg button:has-text("공지")'); await pg.waitForSelector('#pane .rc');
+    await pg.waitForSelector('.seg.groups');
+    ok((await pg.$$eval('.seg.groups button', els => els.map(e => e.childNodes[0].textContent.trim()))).join('|') === '오늘 할 일|물품|강의실|소식|더보기', '관리자 위쪽 구역은 5개: 오늘 할 일 · 물품 · 강의실 · 소식 · 더보기');
+    ok(await pg.locator('.seg.groups button.on:has-text("오늘 할 일")').count() === 1, '관리자 화면은 [오늘 할 일]부터 열린다');
+    await shot('08a-admin-today');
+    await pg.click('.seg.groups button:has-text("소식")');
+    ok((await pg.$$eval('.subsec button', els => els.map(e => e.textContent.trim()))).join('|') === '공지|캘린더', '[소식] 안에 공지·캘린더 탭');
+    await pg.waitForSelector('#pane .rc');
     ok(await pg.locator('#pane .rc').count() === 6, '진행 중 공지 6개'); await shot('08-admin-notices');
     await pg.click('text=새 공지 쓰기'); await pg.waitForSelector('#nfTitle'); await pg.waitForTimeout(350); await shot('09-admin-form');
     await pg.click('#nfSave'); ok(/분류/.test(await pg.textContent('#toast')), '분류를 안 고르면 알려 준다');
@@ -161,12 +167,12 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.click('#pane button:has-text("다시 게시")'); await pg.waitForFunction(() => /없어요/.test(document.querySelector('#pane').textContent));
     ok(true, '다시 게시할 수 있다');
     console.log('\n■ V9 관리자 화면: 일정 · 혜택·질문 · 통계 · 공지 읽음');
-    await pg.click('.seg button:has-text("공지")'); await pg.click('.stat:has-text("진행 중")'); await pg.waitForSelector('#pane .rc');
+    await pg.click('.seg.groups button:has-text("소식")'); await pg.click('.subsec button:has-text("공지")'); await pg.click('.stat:has-text("진행 중")'); await pg.waitForSelector('#pane .rc');
     ok(/읽음 \d+\/2명/.test(await pg.textContent('#pane')), '공지 카드에 읽은 학우 수가 보인다');
     await pg.click('text=새 공지 쓰기'); await pg.waitForSelector('#nfPics .pp-add');
     ok(await pg.locator('#nfPub').count() === 1 && await pg.locator('#nfMail').count() === 0, '공지 쓰기에 사진·게시 시각이 있고, 메일 보내기는 없다');
     await pg.click('.overlay [data-x]'); await pg.waitForTimeout(250);
-    await pg.click('.seg button:has-text("캘린더")'); await pg.waitForSelector('#admCal .cd');
+    await pg.click('.subsec button:has-text("캘린더")'); await pg.waitForSelector('#admCal .cd');
     const nEv = await pg.locator('#pane .rc:not(.poster-rc)').count();
     const day = await pg.evaluate(() => A.calMonth + '-20');
     await pg.click('#admCal [data-d="' + day + '"]'); await pg.waitForSelector('#evTitle');
@@ -183,7 +189,9 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.click('#ebSave'); await pg.waitForFunction(n => document.querySelectorAll('#pane .rc:not(.poster-rc)').length === n + 3, nEv);
     ok(true, '여러 개를 한 번에 넣는다');
     await shot('15-admin-cal');
-    await pg.click('.seg button:has-text("혜택·질문")'); await pg.waitForSelector('#pane .rc');
+    await pg.click('.seg.groups button:has-text("더보기")');
+    ok((await pg.$$eval('.subsec button', els => els.map(e => e.textContent.replace(/\d+/g, '').trim()))).join('|') === '건의|혜택·질문|회원|통계', '[더보기] 안에 건의·혜택·질문·회원·통계 탭');
+    await pg.click('.subsec button:has-text("혜택·질문")'); await pg.waitForSelector('#pane .rc');
     await pg.click('text=혜택 넣기'); await pg.waitForSelector('#lfName'); await pg.fill('#lfName', '사진만 있는 혜택'); await pg.click('#lfSave');
     ok(/링크나 사진/.test(await pg.textContent('#toast')), '링크도 사진도 없으면 넣지 않는다');
     await pg.setInputFiles('#lfPics input[type=file]', path.join(__dirname, '..', 'img', 'og-image.png')); await pg.waitForSelector('#lfPics .pp-i.new');
@@ -191,7 +199,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.click('#lfSave'); await pg.waitForFunction(() => /사진만 있는 혜택/.test(document.querySelector('#pane').textContent));
     ok(/사진 1장/.test(await pg.textContent('#pane .rc:has-text("사진만 있는 혜택")')), '사진을 올린 혜택이 목록에 보인다');
     await pg.click('.tabs button:has-text("자주 묻는 질문")'); ok(await pg.locator('#pane .rc').count() >= 9, '자주 묻는 질문 목록');
-    await pg.click('.seg button:has-text("통계")'); await pg.click('#pane ~ * button, .btn:has-text("이번 학기")').catch(() => { });
+    await pg.click('.subsec button:has-text("통계")'); await pg.click('#pane ~ * button, .btn:has-text("이번 학기")').catch(() => { });
     await pg.waitForSelector('.stat-card', { timeout: 5000 });
     ok(await pg.locator('.bar-row').count() > 3, '통계: 이번 학기 숫자와 막대가 보인다');
     const dl = pg.waitForEvent('download'); await pg.click('text=학기 보고서용 CSV 내려받기'); const file = await dl;

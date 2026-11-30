@@ -73,6 +73,7 @@ function busy(btn, on) {
 }
 
 /* ── 부드러운 전환 ── */
+function isTouch() { return !!((window.matchMedia && matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 0 || 'ontouchstart' in window); }
 function reduceMotion() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
 /* 열린 창(overlay) 목록. 휴대폰 '뒤로'를 누르면 맨 위 창부터 닫힌다. */
 var OVERLAYS = [];
@@ -82,11 +83,18 @@ function openOverlay(m, onClose) {
   OVERLAYS.push(m);
   document.body.appendChild(m);
   document.body.classList.add('locked');
-  // 키보드·화면 읽기 사용자: 창이 열리면 창 안으로 초점을 옮긴다(입력칸이 있으면 입력칸, 없으면 첫 버튼)
+  // 키보드·화면 읽기 사용자: 창이 열리면 창 안으로 초점을 옮긴다.
+  // 휴대폰(터치)에서는 입력칸에 초점을 주면 키패드가 바로 튀어나오고 창이 밀려 올라가므로, 창 자체에만 초점을 둔다.
+  // 컴퓨터에서는 첫 화면에 보이는 입력칸, 없으면 첫 버튼(설명서처럼 입력칸이 맨 아래에 있으면 버튼).
   setTimeout(function () {
     if (!m.parentNode) return;
-    var f = m.querySelector('input:not([type=hidden]):not(.hide),textarea,select') || m.querySelector('button,[href],[tabindex]');
-    if (f && !(f.tagName === 'INPUT' && matchMedia('(pointer: coarse)').matches)) { try { f.focus({ preventScroll: true }); } catch (e) { } }
+    var box = m.querySelector('[role=dialog]') || m.firstElementChild, f = null;
+    if (isTouch()) { if (box) { box.setAttribute('tabindex', '-1'); f = box; } }
+    else {
+      var inp = m.querySelector('input:not([type=hidden]):not(.hide),textarea,select');
+      f = inp && box && inp.getBoundingClientRect().top < box.getBoundingClientRect().top + box.clientHeight - 40 ? inp : m.querySelector('button,[href],[tabindex]');
+    }
+    if (f) { try { f.focus({ preventScroll: true }); } catch (e) { } }
   }, 60);
   return m;
 }
@@ -317,8 +325,10 @@ function openHelp(tab) {
   var m = document.createElement('div'); m.className = 'overlay help';
   m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="사용 설명서">' +
     '<div class="help-head">' + taang('guide', 56) + '<div class="grow"><b>타앙이의 사용 설명서</b><small>궁금한 곳을 눌러 보세요</small></div>' +
-    '<button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button></div>' +
-    (HELP.faq ? '<div class="seg help-tabs" role="tablist"><button role="tab" data-tab="guide">앱 사용법</button><button role="tab" data-tab="faq">자주 묻는 질문</button></div><div id="helpFaq" class="help-faq" hidden></div>' : '') +
+    '<button class="icon-btn" aria-label="닫기" data-x>' + I.close + '</button>' +
+    // 탭은 위에 붙은 머리글 안에 둔다: 아래로 내려도 늘 보이고, 머리글에 가려 잘리지 않는다
+    (HELP.faq ? '<div class="seg help-tabs" role="tablist"><button role="tab" data-tab="guide">앱 사용법</button><button role="tab" data-tab="faq">자주 묻는 질문</button></div>' : '') + '</div>' +
+    (HELP.faq ? '<div id="helpFaq" class="help-faq" hidden></div>' : '') +
     '<div id="helpGuide">' + secs.map(function (s) {
       return '<details class="help-sec"' + (s.key === open ? ' open' : '') + '><summary>' + s.title + '</summary><div class="help-body"><div class="help-in">' + s.html + '</div></div></details>';
     }).join('') +
@@ -332,6 +342,7 @@ function openHelp(tab) {
     m.querySelector('#helpGuide').hidden = t === 'faq';
     var f = m.querySelector('#helpFaq'); f.hidden = t !== 'faq';
     if (t === 'faq' && !f.dataset.ready) { f.dataset.ready = '1'; HELP.faq.render(f); }
+    var sh = m.querySelector('.sheet'); if (sh) sh.scrollTop = 0;
   };
   m.onclick = function (e) {
     if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
@@ -341,7 +352,12 @@ function openHelp(tab) {
   m.querySelector('#bugBtn').onclick = function () { sendBug(this, HELP.where ? HELP.where() : ''); };
   show(tab === 'faq' ? 'faq' : 'guide');
   openOverlay(m);
-  var o = tab === 'faq' ? null : m.querySelector('#helpGuide details[open]'); if (o) setTimeout(function () { o.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60);
+  // 지금 화면의 설명이 첫 칸이 아니면 그 칸이 머리글 바로 아래에 오게 내린다(첫 칸이면 그대로: 머리글에 가리지 않게)
+  var o = tab === 'faq' ? null : m.querySelector('#helpGuide details[open]');
+  if (o && o.previousElementSibling) setTimeout(function () {
+    var sh = m.querySelector('.sheet'), hd = m.querySelector('.help-head');
+    sh.scrollTo({ top: Math.max(0, o.offsetTop - hd.offsetHeight - 8), behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }, 80);
 }
 /* 설명 펼치기·접기를 높이 애니메이션으로 부드럽게 */
 function toggleSec(d) {

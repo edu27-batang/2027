@@ -17,8 +17,15 @@ var APP_NAME = '바탕화면';
 var SHEET = { SETTINGS: '설정', ITEMS: '물품', MEMBERS: '납부자', LINKS: '혜택',
   RENTALS: '대여기록', REPORTS: '물품신고', RBANS: '대여정지', ROOMS: '예약', BANS: '예약중지', SUGGEST: '건의', USERS: '회원', LOG: '관리기록', NOTICES: '공지',
   EVENTS: '일정', FAQ: '자주묻는질문', PREFS: '알림설정', READS: '공지읽음', POSTERS: '월간캘린더' };
-var SHEET_ORDER = ['설정', '물품', '납부자', '혜택', '대여기록', '물품신고', '대여정지', '예약', '예약중지', '건의', '회원', '관리기록', '공지',
-  '일정', '자주묻는질문', '알림설정', '공지읽음', '월간캘린더'];
+/*
+ * 탭 순서(V9): ① 학생회가 직접 고치는 시트 → ② 기록 시트 → ③ 앱이 알아서 쓰는 시트(숨김).
+ * 숨긴 시트도 지우지 않는다. 관리자 화면에서 다 다룰 수 있고, 시트 메뉴 [숨긴 시트 보기]로 언제든 볼 수 있다.
+ */
+var SHEET_ORDER = ['설정', '물품', '납부자', '공지', '일정', '혜택', '자주묻는질문',
+  '대여기록', '예약', '건의', '회원',
+  '물품신고', '대여정지', '예약중지', '관리기록', '알림설정', '공지읽음', '월간캘린더'];
+var EDIT_TABS_ = ['설정', '물품', '납부자', '공지', '일정', '혜택', '자주묻는질문'];
+var HIDDEN_SHEETS_ = ['물품신고', '대여정지', '예약중지', '관리기록', '알림설정', '공지읽음', '월간캘린더'];
 var INPUT_SHEETS = ['설정', '물품', '납부자', '혜택'];
 
 /* 각 시트의 열 이름. 새로 설치할 때 이 순서로 만든다. 사람이 보는 칸을 앞에, 앱만 쓰는 칸을 뒤에 둔다. */
@@ -287,6 +294,7 @@ function ensureSheet_(ss, name) {
   if (sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     sh.setFrozenRows(1);
+    if (HIDDEN_SHEETS_.indexOf(name) >= 0) { try { sh.hideSheet(); } catch (e) { } } // 앱이 알아서 쓰는 시트는 처음부터 숨긴다
   }
   return sh;
 }
@@ -2650,6 +2658,9 @@ function onOpen() {
     .addItem('주소 보기 (API · 웹앱)', 'showAppUrl')
     .addItem('지금 알림 보내기 (테스트)', 'dailyJob')
     .addItem('지금 백업하기', 'backupNow')
+    .addSeparator()
+    .addItem('시트 정리 (순서·숨기기)', 'arrangeSheets')
+    .addItem('숨긴 시트 보기', 'showHiddenSheets')
     .addToUi();
 }
 
@@ -2692,7 +2703,31 @@ function dressSheet_(sh, name) {
     if (c) sh.getRange(1, c).setFontWeight('bold').setBackground(edit.indexOf(h) >= 0 ? COLOR_.edit : COLOR_.app);
   });
   sh.setFrozenRows(1);
-  sh.setTabColor(INPUT_SHEETS.indexOf(name) >= 0 ? COLOR_.input : COLOR_.record);
+  sh.setTabColor(EDIT_TABS_.indexOf(name) >= 0 ? COLOR_.input : COLOR_.record);
+}
+
+/** 탭 순서·색을 정리하고, 앱이 알아서 쓰는 시트는 숨긴다(지우지 않는다) */
+function arrangeSheets_(ss) {
+  ss = ss || ss_();
+  SHEET_ORDER.forEach(function (name, i) {
+    var sh = ss.getSheetByName(name); if (!sh) return;
+    try { if (sh.isSheetHidden && sh.isSheetHidden()) sh.showSheet(); } catch (e) { }
+    if (ss.moveActiveSheet) { ss.setActiveSheet(sh); ss.moveActiveSheet(i + 1); }
+    try { sh.setTabColor(EDIT_TABS_.indexOf(name) >= 0 ? COLOR_.input : COLOR_.record); } catch (e) { }
+  });
+  var first = ss.getSheetByName(SHEET.SETTINGS); if (first) ss.setActiveSheet(first);
+  HIDDEN_SHEETS_.forEach(function (name) { var sh = ss.getSheetByName(name); if (sh) { try { sh.hideSheet(); } catch (e) { } } });
+}
+/** 시트 메뉴: 시트 정리(순서·색·숨기기) */
+function arrangeSheets() {
+  arrangeSheets_();
+  try { SpreadsheetApp.getUi().alert('시트를 정리했어요.\n\n앞쪽(진한 색): 학생회가 직접 고치는 시트\n뒤쪽(연한 색): 앱이 쌓는 기록\n앱이 알아서 쓰는 시트 ' + HIDDEN_SHEETS_.length + '개는 숨겼어요. [숨긴 시트 보기]로 다시 볼 수 있어요.'); } catch (e) { }
+}
+/** 시트 메뉴: 숨긴 시트 보기 */
+function showHiddenSheets() {
+  var ss = ss_();
+  HIDDEN_SHEETS_.forEach(function (name) { var sh = ss.getSheetByName(name); if (sh) { try { sh.showSheet(); } catch (e) { } } });
+  try { SpreadsheetApp.getUi().alert('숨긴 시트 ' + HIDDEN_SHEETS_.length + '개를 보이게 했어요(' + HIDDEN_SHEETS_.join(', ') + ').\n다 보면 [시트 정리]로 다시 숨길 수 있어요.'); } catch (e) { }
 }
 
 /** 새로 설치할 때 한 번. 이미 있는 시트와 데이터는 지우지 않는다. */
@@ -2807,11 +2842,7 @@ function setup() {
 
   Object.keys(CF_).forEach(function (n) { ss.getSheetByName(n).setConditionalFormatRules(CF_[n]); });
 
-  // 탭 순서: 학생회가 채우는 시트 → 기록 시트
-  SHEET_ORDER.forEach(function (name, i) {
-    var sh = ss.getSheetByName(name);
-    if (sh && ss.moveActiveSheet) { ss.setActiveSheet(sh); ss.moveActiveSheet(i + 1); }
-  });
+  arrangeSheets_(ss);
 
   ensurePhotoFolders_();
 

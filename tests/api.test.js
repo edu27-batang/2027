@@ -426,6 +426,27 @@ console.log('\n■ V9 기능: 열 자동 추가 · 공지 사진/예약 게시/�
   });
 }
 
+console.log('\n■ V9 시트 정리');
+{
+  const e = createEnv({ quiet: true });
+  t('앱이 알아서 쓰는 시트는 처음 만들 때부터 숨기고, 학생회가 고치는 시트는 그대로 보인다', () => {
+    const tok = e.signup('20260002', '이학우', 'b@kookmin.ac.kr');
+    e.ok('prefs', { token: tok, set: { rent: false } });
+    yes(e.sheets['알림설정'].hidden, '[알림설정]은 숨김');
+    e.signup('20260001', '김관리', 'admin@kookmin.ac.kr');
+    const at = e.ok('adminLogin', { studentId: '20260001', password: '123456' }).token;
+    e.ok('adminEventSave', { token: at, date: e.ymd(1), title: '보이는 일정', category: '학사' });
+    yes(!e.sheets['일정'].hidden, '[일정]은 보임');
+  });
+  t('시트 정리: 숨길 시트 7개를 숨기고, [숨긴 시트 보기]로 다시 보인다', () => {
+    ['물품신고', '대여정지', '예약중지', '관리기록', '공지읽음', '월간캘린더'].forEach(n => e.sheets[n] || e.mkSheet(n, [e.H[n]]));
+    e.ctx.arrangeSheets_();
+    eq(Object.values(e.sheets).filter(x => x.hidden).length, 7);
+    yes(!e.sheets['회원'].hidden && !e.sheets['설정'].hidden);
+    e.ctx.showHiddenSheets(); eq(Object.values(e.sheets).filter(x => x.hidden).length, 0);
+  });
+}
+
 console.log('\n■ 화면 파일 짝 맞춤');
 {
   const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..');

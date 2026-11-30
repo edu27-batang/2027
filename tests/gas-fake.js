@@ -34,7 +34,8 @@ function createEnv(opts) {
         };
         return api;
       },
-      deleteRow(r) { this.data.splice(r - 1, 1); }, setFrozenRows() { }, setTabColor() { }, setColumnWidth() { }, setConditionalFormatRules() { }
+      deleteRow(r) { this.data.splice(r - 1, 1); }, setFrozenRows() { }, setTabColor() { }, setColumnWidth() { }, setConditionalFormatRules() { },
+      hidden: false, hideSheet() { this.hidden = true; }, showSheet() { this.hidden = false; }, isSheetHidden() { return this.hidden; }
     };
     sheets[name] = sh; return sh;
   }
@@ -61,7 +62,8 @@ function createEnv(opts) {
     getFolderById(id) { if (!folders[id]) throw new Error('no folder'); return folders[id]; },
     getFileById(id) { if (id === 'fake') return { makeCopy: (n, folder) => mkFile(n, 'application/vnd.google-apps.spreadsheet', folder.getId(), []) };
       if (!files[id] || files[id].trashed) throw new Error('no file'); return files[id]; } };
-  const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => mkSheet(n, []), getId: () => 'fake', getUrl: () => 'https://sheet.example/fake', getSheets: () => Object.values(sheets) };
+  const order = () => Object.keys(sheets);
+  const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => mkSheet(n, []), setActiveSheet() { }, moveActiveSheet() { }, getId: () => 'fake', getUrl: () => 'https://sheet.example/fake', getSheets: () => Object.values(sheets) };
   const ctx = { console: opts.quiet ? { log() { }, warn() { }, error() { } } : console,
     Date, JSON, Math, Object, String, Number, Array, RegExp, Error, isFinite, isNaN, parseInt, parseFloat,
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() { }, openById: () => ss },

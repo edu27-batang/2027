@@ -747,7 +747,12 @@ button.lk{width:100%;text-align:left}
 .cal-poster .qbar .qi{background:var(--green);color:#fff}
 /* 홈 바로 가기 한 줄(이달의 캘린더) · 설명서 안 [앱 사용법 | 자주 묻는 질문] 탭 */
 .more-row.one{grid-template-columns:1fr}
-.help-tabs{margin:14px 0 4px}
+.help-head{flex-wrap:wrap}
+.help-tabs{flex-basis:100%;margin:12px 0 2px}
+.help-faq{padding-top:6px}
+.help-faq .search{margin-top:8px!important}
+@media (max-width:374px){.help-head b{font-size:17px}.help-head small{font-size:12px}}
 .help-tabs button{height:38px;font-size:14.5px}
 .help-faq .h2:first-of-type{margin-top:18px}
 .help-faq .faq{box-shadow:inset 0 0 0 1px var(--line)}
+.sheet:focus,.vw:focus,[role=dialog]:focus{outline:none}

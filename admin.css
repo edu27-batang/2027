@@ -109,3 +109,19 @@ a.icon-btn{color:var(--ink)}
 .eb.bad span{font-size:13px;font-weight:600;color:var(--bad)}
 .poster-rc .pp.mini{grid-template-columns:repeat(4,64px)}
 #admCal .cd{cursor:pointer}
+/* V9: 위쪽 구역 5개 + 묶인 구역 안의 작은 탭 · 오늘 할 일 */
+.subsec{display:flex;gap:6px;margin:12px 0 0;overflow-x:auto;scrollbar-width:none}
+.subsec::-webkit-scrollbar{display:none}
+.subsec button{flex:none;height:36px;padding:0 14px;border-radius:18px;font-size:14.5px;font-weight:600;color:var(--sub);background:var(--card);box-shadow:inset 0 0 0 1px var(--line);display:inline-flex;align-items:center;gap:4px}
+.subsec button.on{background:var(--ink);color:#fff;box-shadow:none}
+.today-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.today-chips .chip{height:30px;padding:0 12px;font-size:13px;text-decoration:none}
+.today-h{display:flex;align-items:center;gap:8px;margin:24px 4px 2px;scroll-margin-top:12px}
+.today-h b{font-size:16px}
+.today-h small{font-size:12.5px;color:var(--sub);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.today-done{padding:34px 0 10px}
+/* 위쪽 구역 5개는 한 줄에 다 보이게(폰 폭에서도 밀어 보지 않아도 되게) */
+.app.wide > .seg.groups{overflow:visible}
+.app.wide > .seg.groups button{flex:1 1 auto;min-width:0;padding:0 4px;font-size:14px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:3px}
+.app.wide > .seg.groups .chip{height:18px!important;padding:0 5px!important;font-size:11px;margin-left:0!important}
+@media (max-width:360px){.app.wide > .seg.groups button{font-size:13px;padding:0 2px}}
