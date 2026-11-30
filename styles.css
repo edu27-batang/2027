@@ -291,7 +291,7 @@ a.item{text-decoration:none;color:inherit}
 .help-body li{margin:2px 0}
 .help-body p{margin:4px 0 8px}
 .help-body .tip{background:var(--mint-soft);border-radius:10px;padding:8px 10px;font-size:13.5px;color:var(--green-deep);margin-top:6px}
-.help-head{position:sticky;top:0;z-index:2;background:var(--card);margin:-18px -18px 6px;padding:14px 18px 10px;border-radius:24px 24px 0 0;box-shadow:0 1px 0 var(--line)}
+.help-head{position:sticky;top:-22px;z-index:2;background:var(--card);margin:-22px -22px 6px;padding:18px 22px 10px; /* 창 안쪽 여백(22px)까지 덮어, 내려도 위 빈칸에 글이 비치지 않게 */ border-radius:24px 24px 0 0;box-shadow:0 1px 0 var(--line)}
 .stepper{display:flex;align-items:center;gap:8px}
 .stepper button{flex:none;width:54px;height:54px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);font-size:24px;font-weight:600;color:var(--green-deep)}
 .stepper button:active{background:var(--mint-soft)}
