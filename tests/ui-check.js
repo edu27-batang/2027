@@ -153,7 +153,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.click('.seg button:has-text("공지")'); await pg.click('.stat:has-text("진행 중")'); await pg.waitForSelector('#pane .rc');
     ok(/읽음 \d+\/2명/.test(await pg.textContent('#pane')), '공지 카드에 읽은 학우 수가 보인다');
     await pg.click('text=새 공지 쓰기'); await pg.waitForSelector('#nfPics .pp-add');
-    ok(await pg.locator('#nfPub').count() === 1 && await pg.locator('#nfMail').count() === 1, '공지 쓰기에 사진·게시 시각·메일 보내기가 있다');
+    ok(await pg.locator('#nfPub').count() === 1 && await pg.locator('#nfMail').count() === 0, '공지 쓰기에 사진·게시 시각이 있고, 메일 보내기는 없다');
     await pg.click('.overlay [data-x]'); await pg.waitForTimeout(250);
     await pg.click('.seg button:has-text("일정")'); await pg.waitForSelector('#pane .rc');
     ok(await pg.locator('#pane .rc').count() === 2, '학과 일정 2개');

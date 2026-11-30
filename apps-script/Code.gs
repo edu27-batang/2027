@@ -41,7 +41,7 @@ HEADERS[SHEET.LOG] = ['일시', '처리자', '처리자 학번', '작업', '대�
 /* V9 새 시트 */
 HEADERS[SHEET.EVENTS] = ['날짜', '끝날짜', '제목', '분류', '설명', '사용', '등록일시', '작성자', '일정ID'];
 HEADERS[SHEET.FAQ] = ['분류', '질문', '답변', '순서', '사용', '질문ID'];
-HEADERS[SHEET.PREFS] = ['학번', '반납 알림', '예약 알림', '공지 메일', '수정일시'];
+HEADERS[SHEET.PREFS] = ['학번', '반납 알림', '예약 알림', '수정일시'];
 HEADERS[SHEET.READS] = ['공지ID', '학번', '일시'];
 /*
  * V9에서 원래 있던 시트 끝에 붙인 열. 운영 시트에 이 열이 없으면 처음 읽을 때 맨 오른쪽에 저절로 붙인다.
@@ -69,7 +69,7 @@ HEADERS[SHEET.NOTICES] = ['상태', '분류', '제목', '내용', '대상', '마
 EDITABLE[SHEET.NOTICES] = ['상태', '분류', '제목', '내용', '대상', '마감일', '링크', '중요', '게시시작'];
 EDITABLE[SHEET.EVENTS] = ['날짜', '끝날짜', '제목', '분류', '설명', '사용'];
 EDITABLE[SHEET.FAQ] = ['분류', '질문', '답변', '순서', '사용'];
-EDITABLE[SHEET.PREFS] = ['반납 알림', '예약 알림', '공지 메일'];
+EDITABLE[SHEET.PREFS] = ['반납 알림', '예약 알림'];
 EDITABLE[SHEET.READS] = [];
 
 var ITEM_STATUS = { OK: '대여가능', OUT: '대여중', CHECK: '반납확인중', FIX: '점검중', OFF: '사용중지' };
@@ -998,7 +998,6 @@ function logAdmin_(name, p, data) {
     if (data && data.name && name === 'adminMemberDelete') bits.push(data.name);
     if (data && data.title) bits.push((data.isNew ? '새 공지: ' : '') + String(data.title).slice(0, 60));
     if (data && data.q) bits.push(String(data.q).slice(0, 60));
-    if (data && data.mailed) bits.push('메일 ' + data.mailed + '명');
     table_(SHEET.LOG).append([{ '일시': new Date(), '처리자': currentAdmin_.name, '처리자 학번': currentAdmin_.sid,
       '작업': ADMIN_LOG_LABEL[name], '대상': target, '내용': bits.join(' · ') }]);
   } catch (e) { console.error('관리기록 실패: ' + e); } // 기록이 실패해도 처리는 그대로
@@ -1103,7 +1102,7 @@ function apiAdminData_(p) {
     },
     notices: adminNotices_(),
     events: adminEvents_(), eventCategories: EVENT_CATEGORIES, links: adminLinks_(), faq: readFaq_(),
-    memberCount: readUsers_().length, noticeMailTargets: noticeMailTargets_().length,
+    memberCount: readUsers_().length,
     noticeCategories: NOTICE_CATEGORIES,
     roomName: roomConfig_().room,
     mail: mailStatus_(),
@@ -2001,13 +2000,6 @@ function cleanNotice_(p) {
 function apiAdminNoticeSave_(p) {
   var admin = requireAdmin_(p);
   var v = cleanNotice_(p);
-  var mailTo = null;
-  if (p.mail) { // 메일로도 보내기: 한도가 모자라면 저장 전에 알린다
-    if (v['게시시작']) throw userError_('예약 게시 공지는 메일로 보낼 수 없어요. 게시 시각을 비우거나 메일을 꺼 주세요.');
-    mailTo = noticeMailTargets_();
-    var left = MailApp.getRemainingDailyQuota();
-    if (mailTo.length + 10 > left) throw userError_('오늘 보낼 수 있는 메일이 ' + left + '통이라 ' + mailTo.length + '명에게 보낼 수 없어요. 메일을 끄고 올리거나 내일 다시 보내 주세요(반납 안내 메일 몫 10통은 남겨 둬요).');
-  }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -2029,12 +2021,7 @@ function apiAdminNoticeSave_(p) {
       table_(SHEET.NOTICES).append([v]);
     }
     SpreadsheetApp.flush();
-    var mailed = 0;
-    if (mailTo && mailTo.length) {
-      var saved = readNotices_().filter(function (x) { return x.id === id; })[0];
-      if (saved) mailed = sendNoticeMail_(saved, mailTo);
-    }
-    return { id: id, title: v['제목'], isNew: !p.id, mailed: mailed, notices: adminNotices_() };
+    return { id: id, title: v['제목'], isNew: !p.id, notices: adminNotices_() };
   } finally { lock.releaseLock(); }
 }
 function newNoticeId_(now) { return 'N' + Utilities.formatDate(now, 'Asia/Seoul', 'yyMMdd-HHmmss') + '-' + Math.floor(Math.random() * 900 + 100); }
@@ -2125,10 +2112,10 @@ function checkPhotoCount_(p, oldCount) {
 
 // ───────────────────────── V9: 알림 설정 · 알림 메일 ─────────────────────────
 /*
- * 학우마다 [알림설정] 한 줄: 반납 알림(반납 하루 전 메일), 예약 알림(강의실 예약 전날 메일), 공지 메일(학생회가 '메일로도 보내기'를 고른 공지).
+ * 학우마다 [알림설정] 한 줄: 반납 알림(반납 하루 전 메일), 예약 알림(강의실 예약 전날 메일).
  * 줄이 없으면 모두 켬. 연체 안내 메일은 끌 수 없다(다음 학우를 위해).
  */
-var PREF_KEYS_ = { rent: '반납 알림', room: '예약 알림', notice: '공지 메일' };
+var PREF_KEYS_ = { rent: '반납 알림', room: '예약 알림' };
 function readPrefs_() {
   var sh = ss_().getSheetByName(SHEET.PREFS), out = {};
   if (!sh || sh.getLastRow() < 2) return out;
@@ -2140,7 +2127,7 @@ function readPrefs_() {
   });
   return out;
 }
-function prefOf_(prefs, sid) { var p = prefs[sid]; return p ? { rent: p.rent, room: p.room, notice: p.notice } : { rent: true, room: true, notice: true }; }
+function prefOf_(prefs, sid) { var p = prefs[sid]; return p ? { rent: p.rent, room: p.room } : { rent: true, room: true }; }
 /** payload: {token, set?:{rent,room,notice}} → 내 알림 설정 */
 function apiPrefs_(p) {
   var me = authUser_(p);
@@ -2151,7 +2138,7 @@ function apiPrefs_(p) {
     lock.waitLock(15000);
     try {
       var t = table_(SHEET.PREFS), row = (readPrefs_()[me.studentId] || {}).row;
-      var vals = { '반납 알림': cur.rent ? '켬' : '끔', '예약 알림': cur.room ? '켬' : '끔', '공지 메일': cur.notice ? '켬' : '끔', '수정일시': new Date() };
+      var vals = { '반납 알림': cur.rent ? '켬' : '끔', '예약 알림': cur.room ? '켬' : '끔', '수정일시': new Date() };
       if (row) Object.keys(vals).forEach(function (h) { t.set(row, h, vals[h]); });
       else { vals['학번'] = me.studentId; t.append([vals]); }
       SpreadsheetApp.flush();
@@ -2171,27 +2158,6 @@ function roomReminders_() {
         '못 쓰게 되면 바탕화면에서 미리 취소해 주세요. 다른 학우가 쓸 수 있어요.<br>쓰고 나면 강의실 사진을 올려 퇴실해 주세요.' + userLink_()));
     if (ok) { t.set(r.row, '전날알림', new Date()); sent++; }
   });
-  return sent;
-}
-/** 공지 메일 받을 학우(이메일이 있고 '공지 메일'을 끄지 않은 회원) */
-function noticeMailTargets_() {
-  var prefs = readPrefs_();
-  return readUsers_().filter(function (u) { return u.email && prefOf_(prefs, u.studentId).notice; }).map(function (u) { return u.email; });
-}
-function sendNoticeMail_(n, list) {
-  var body = mailBody_('[' + n.category + '] ' + n.title,
-    [n.deadline ? '마감: ' + fmtYmd_(n.deadline) + ' ' + n.dueTime + '까지' : '상시 공지', '대상: ' + (n.target || '교육학과 학우')],
-    esc_(String(n.content || '').slice(0, 1500)).replace(/\n/g, '<br>') + (n.link ? '<br><br><a href="' + esc_(n.link) + '">신청·안내 페이지 열기</a>' : '') +
-    '<br><br><span style="color:#888;font-size:12px">이 메일을 그만 받으려면 바탕화면 [내 정보 → 알림 설정]에서 공지 메일을 꺼 주세요.</span>' + userLink_());
-  var to = adminEmails_()[0], sent = 0;
-  for (var i = 0; i < list.length; i += 40) {
-    var chunk = list.slice(i, i + 40);
-    try {
-      if (to) MailApp.sendEmail({ to: to, bcc: chunk.join(','), subject: '[' + APP_NAME + '] ' + n.title, htmlBody: body, name: orgName_() || APP_NAME });
-      else chunk.forEach(function (e) { MailApp.sendEmail({ to: e, subject: '[' + APP_NAME + '] ' + n.title, htmlBody: body, name: orgName_() || APP_NAME }); });
-      sent += chunk.length;
-    } catch (e) { console.error('공지 메일 실패: ' + e); break; }
-  }
   return sent;
 }
 

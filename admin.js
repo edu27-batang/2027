@@ -510,7 +510,6 @@ function openNoticeForm(id) {
     '<select id="nfPubTime" aria-label="게시 시각">' + timeOptions(v.pubTime || '09:00').replace(/<option value="23:59"[^>]*>[^<]*<\/option>/, '') + '</select></div>' +
     (v.pubDate ? '<button type="button" class="btn sm soft" id="nfPubNow" style="margin-top:8px">바로 게시하기로 바꾸기</button>' : '') + '</div>' +
     '<button type="button" class="agree' + (v.important ? ' on' : '') + '" id="nfImp" aria-pressed="' + !!v.important + '"><span class="check">' + I.check + '</span><div><b>중요 공지로 올리기</b><small>목록 맨 위에 올라가고, 학우 홈의 [놓치지 마세요]에 보여요</small></div></button>' +
-    '<button type="button" class="agree" id="nfMail" aria-pressed="false" style="margin-top:8px"><span class="check">' + I.check + '</span><div><b>메일로도 보내기</b><small>공지 메일을 켜 둔 회원 ' + (A.data.noticeMailTargets != null ? A.data.noticeMailTargets + '명' : '') + '에게 보내요 · 오늘 남은 메일 ' + (A.data.mail && A.data.mail.left != null ? A.data.mail.left + '통' : '-') + '</small></div></button>' +
     '<button class="btn primary" id="nfSave" style="margin-top:16px">' + (n ? '고친 내용 저장하기' : '공지 올리기') + '</button></div>';
   var read = function () {
     var on = m.querySelector('#nfCat .on');
@@ -537,8 +536,6 @@ function openNoticeForm(id) {
     if (c) { $$('#nfCat button', m).forEach(function (b) { b.classList.toggle('on', b === c); b.setAttribute('aria-pressed', b === c); }); if (!n) A.ntDraft = read(); return; }
     if (e.target.closest('#nfAlways')) { $('#nfDead', m).value = ''; hint(); if (!n) A.ntDraft = read(); return; }
     if (e.target.closest('#nfPubNow')) { $('#nfPub', m).value = ''; e.target.closest('#nfPubNow').remove(); return; }
-    var mail = e.target.closest('#nfMail');
-    if (mail) { mail.classList.toggle('on'); mail.setAttribute('aria-pressed', mail.classList.contains('on')); return; }
     var imp = e.target.closest('#nfImp');
     if (imp) { imp.classList.toggle('on'); imp.setAttribute('aria-pressed', imp.classList.contains('on')); if (!n) A.ntDraft = read(); return; }
     var save = e.target.closest('#nfSave'); if (!save) return;
@@ -546,21 +543,15 @@ function openNoticeForm(id) {
     if (!f.category) { toast('분류를 골라 주세요'); return $('#nfCat', m).scrollIntoView({ block: 'center' }); }
     if (f.title.length < 2) { toast('제목을 적어 주세요'); return $('#nfTitle', m).focus(); }
     if (f.link && !/^https?:\/\/\S+$/i.test(f.link)) { toast('링크는 https:// 로 시작하는 주소를 적어 주세요'); return $('#nfLink', m).focus(); }
-    var wantMail = $('#nfMail', m).classList.contains('on');
-    if (wantMail && f.pubDate) { toast('예약 게시 공지는 메일로 보낼 수 없어요'); return; }
-    var payload = Object.assign({ token: A.token, id: n ? n.id : '', publishAt: f.pubDate ? f.pubDate + ' ' + f.pubTime : '', mail: wantMail, photos: pics.fresh() }, f);
+    var payload = Object.assign({ token: A.token, id: n ? n.id : '', publishAt: f.pubDate ? f.pubDate + ' ' + f.pubTime : '', photos: pics.fresh() }, f);
     if (n) payload.keepPhotos = pics.keepIds();
     delete payload.pubDate; delete payload.pubTime;
-    var go2 = function () {
     busy(save, true);
     call('adminNoticeSave', payload).then(function (r) {
       if (!n) A.ntDraft = null;
-      closeOverlay(m); toast(r.mailed ? '공지를 올리고 ' + r.mailed + '명에게 메일을 보냈어요' : f.pubDate ? '공지를 예약했어요' : n ? '공지를 고쳤어요' : '공지를 올렸어요');
+      closeOverlay(m); toast(f.pubDate ? '공지를 예약했어요' : n ? '공지를 고쳤어요' : '공지를 올렸어요');
       A.tab.notices = 'live'; applyNotices(r);
     }).catch(function (e) { busy(save, false); onAuthFail(e); });
-    };
-    if (!wantMail) return go2();
-    ask('메일로도 보낼까요?', '공지 메일을 켜 둔 회원 ' + (A.data.noticeMailTargets || 0) + '명에게 바로 메일이 가요. 보낸 메일은 되돌릴 수 없어요.', '올리고 메일 보내기').then(function (yes) { if (yes) go2(); });
   };
   openOverlay(m);
   if (!n) setTimeout(function () { var t = $('#nfTitle', m); if (t && !v.title) t.focus(); }, 320);
@@ -732,13 +723,12 @@ function adminHelp() {
       '<li>학우 홈의 공지 동그라미에는 학우가 아직 안 읽은 공지 수가 떠요.</li>' +
       '<li><b>사진</b>: 포스터·안내문을 6장까지 붙일 수 있어요. 학우는 눌러서 크게 봐요.</li>' +
       '<li><b>게시 시각</b>: 정해 두면 그때까지 학우에게 안 보이고 [예약 게시]로 기다려요(30분 단위).</li>' +
-      '<li><b>메일로도 보내기</b>: 공지 메일을 끄지 않은 회원 모두에게 메일이 가요. 받는 사람 수만큼 하루 메일 한도를 써서, 한도가 모자라면 올리기 전에 알려 줘요.</li>' +
       '<li>공지 카드의 <b>읽음 N/전체명</b>은 앱에서 그 공지를 연 학우 수예요.</li></ul>' },
     { key: 'v9', title: '일정 · 혜택 · 질문 · 통계', html: '<ul><li><b>일정</b>: 시험·방학·행사 날짜를 넣으면 학우 [학과 달력]에 보여요. 공지 마감일과 학우 본인의 반납일·예약은 저절로 함께 보여요.</li>' +
       '<li><b>혜택</b>: 학교 사이트는 로그인 상태에 따라 링크로 바로 안 들어가질 때가 많아요. 찾아가는 화면을 캡처해 순서대로 올리면, 학우는 혜택을 누를 때 사진부터 보고 [바로 가기]로 들어가요.</li>' +
       '<li><b>자주 묻는 질문</b>: 순서가 작은 것이 위에 보여요. 학우 화면 아래 문의 버튼은 시트 [설정]의 \'문의 연락처\'를 써요.</li>' +
       '<li><b>통계</b>: 기간을 고르고 [보기]. [CSV 내려받기]로 학기 보고서에 붙일 표를 받아요(이름·학번이 들어 있으니 밖으로 보내지 말아요).</li>' +
-      '<li>학우는 [내 정보 → 알림 설정]에서 반납·예약 전날 메일과 공지 메일을 끌 수 있어요(연체 안내는 못 꺼요). 시트 [알림설정]에 남아요.</li></ul>' },
+      '<li>학우는 [내 정보 → 알림 설정]에서 반납·예약 전날 메일을 끌 수 있어요(연체 안내는 못 꺼요). 시트 [알림설정]에 남아요.</li></ul>' },
     { key: 'members', title: '회원', html: '<ul><li><b>찾기</b>: 학번이나 이름 두 글자 이상으로 찾아요.</li><li><b>로그인 풀기</b>: 그 학우의 모든 기기를 로그아웃시켜요(휴대폰 분실 등).</li>' +
       '<li><b>회원 삭제</b>: 탈퇴 요청이나, 다른 사람이 남의 학번으로 먼저 가입한 경우에 써요. 확인 창에 학번을 똑같이 적어야 지워져요. 지우면 같은 학번으로 다시 가입할 수 있어요. 대여·예약 기록은 남아요.</li>' +
       '<li>학번 선점 신고가 오면, 학생증 등으로 본인인지 확인한 뒤 지워 주세요.</li></ul>' },

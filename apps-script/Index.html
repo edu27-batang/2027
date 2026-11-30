@@ -1241,7 +1241,7 @@ function helpSections() {
       '<li><b>학교 이메일 인증</b>: @kookmin.ac.kr 주소를 적고 [인증번호 받기]를 누르면 6자리 숫자가 메일로 와요. 10분 안에 적어 주세요.</li>' +
       '<li><b>다음부터는 학번과 비밀번호</b>만 넣으면 돼요.</li><li><b>로그인 상태 유지</b>를 켜 두면 다시 묻지 않아요. 반년 넘게 앱을 열지 않으면 보안을 위해 다시 로그인해요.</li></ol>' +
       '<p><b>비밀번호를 잊었다면</b> 로그인 화면의 [비밀번호를 잊었어요] → 가입한 이메일로 온 버튼을 30분 안에 눌러 새로 정해요.</p>' +
-      '<p>홈 오른쪽 위 <b>내 이름</b>을 누르면 이용 기록(지난 대여·강의실), 알림 설정(반납·예약 전날 메일, 공지 메일), 연락처 수정, 로그아웃이 있어요. 이메일을 바꾸면 새 주소로 인증번호를 받아요.</p>' +
+      '<p>홈 오른쪽 위 <b>내 이름</b>을 누르면 이용 기록(지난 대여·강의실), 알림 설정(반납·예약 전날 메일), 연락처 수정, 로그아웃이 있어요. 이메일을 바꾸면 새 주소로 인증번호를 받아요.</p>' +
       '<p><b>회원 탈퇴</b>는 [내 정보] 맨 아래에서 바로 할 수 있어요(빌린 물품을 반납한 뒤). <b>내가 가입하지 않았는데 이미 가입한 학번</b>이라고 나오면 학생회에 알려 주세요.</p>' }
   ];
 }
@@ -1787,12 +1787,12 @@ function historyHtml() {
 }
 function histTab(t) { S.histTab = t; S.histMore = false; paintHist(); }
 function paintHist() { var b = $('#histBox'); if (b) b.innerHTML = historyHtml(); }
-var PREF_TEXT = { rent: ['반납 알림', '반납 기한 하루 전(당일 반납은 그날 아침) 메일'], room: ['강의실 예약 알림', '예약 전날 아침 메일'], notice: ['공지 메일', '학생회가 메일로도 보낸 중요 공지'] };
+var PREF_TEXT = { rent: ['반납 알림', '반납 기한 하루 전(당일 반납은 그날 아침) 메일'], room: ['강의실 예약 알림', '예약 전날 아침 메일'] };
 function prefsHtml() {
   var P = S.prefs; if (!P) return skel(1);
   return '<div class="card prefs">' + Object.keys(PREF_TEXT).map(function (k) {
     return '<button class="pref" role="switch" aria-checked="' + !!P[k] + '" onclick="togglePref(\'' + k + '\',this)"><span class="grow"><b>' + PREF_TEXT[k][0] + '</b><small>' + PREF_TEXT[k][1] + '</small></span><span class="sw' + (P[k] ? ' on' : '') + '" aria-hidden="true"><i></i></span></button>';
-  }).join('') + '</div><p class="foot" style="margin-top:6px">연체 안내 메일은 다음 학우를 위해 끌 수 없어요</p>';
+  }).join('') + '</div>';
 }
 function togglePref(k, btn) {
   if (!S.prefs || btn.disabled) return;

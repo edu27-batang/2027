@@ -341,22 +341,13 @@ console.log('\n■ V9 기능: 열 자동 추가 · 공지 사진/예약 게시/�
     eq(e.rows('공지읽음').length, 1);
     eq(e.ok('adminData', { token: at }).notices.live.find(x => x.id === nid).reads, 1);
   });
-  t('메일로도 보내기: 공지 메일을 끈 학우는 빼고 보낸다', () => {
-    e.ok('prefs', { token: tok, set: { notice: false } });
+  t('공지를 메일로 보내는 기능은 없다(저장해도 학우에게 메일이 가지 않는다)', () => {
     const before = e.mails.length;
-    const r = e.ok('adminNoticeSave', { token: at, category: '학생회', title: '메일 공지', content: '안녕', mail: true });
-    eq(r.mailed, 1); const m = e.mails[e.mails.length - 1]; yes(!/b@kookmin/.test(m.bcc || m.to) && e.mails.length === before + 1);
-    e.ok('prefs', { token: tok, set: { notice: true } });
-  });
-  t('메일 한도가 모자라면 공지를 올리기 전에 알린다', () => {
-    const e2 = createEnv({ quiet: true, mailQuota: 100 }); e2.signup('20260001', '김관리', 'admin@kookmin.ac.kr');
-    const a2 = e2.ok('adminLogin', { studentId: '20260001', password: '123456' }).token;
-    e2.ctx.MailApp.getRemainingDailyQuota = () => 5;
-    err(e2.api('adminNoticeSave', { token: a2, category: '학생회', title: '못 보냄', mail: true }), /보낼 수 있는 메일/);
-    eq(e2.rows('공지').length, 0, '저장하지 않는다');
+    e.ok('adminNoticeSave', { token: at, category: '학생회', title: '메일 없는 공지', content: '안녕', mail: true });
+    eq(e.mails.length, before);
   });
   t('알림 설정: 기본은 모두 켬, 끄면 [알림설정]에 남는다', () => {
-    eq(e.ok('prefs', { token: tok }), { rent: true, room: true, notice: true });
+    eq(e.ok('prefs', { token: tok }), { rent: true, room: true });
     eq(e.ok('prefs', { token: tok, set: { rent: false } }).rent, false);
     eq(e.rows('알림설정')[0]['반납 알림'], '끔');
   });
