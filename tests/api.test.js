@@ -291,6 +291,128 @@ console.log('\n■ V9 보안: 비밀번호 · 로그인 유지 · 탈퇴 · 중�
   t('화면을 다른 사이트에 넣지 못하게 한다(ALLOWALL을 쓰지 않는다)', () => yes(!/XFrameOptionsMode\.ALLOWALL/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8'))));
 }
 
+console.log('\n■ V9 기능: 열 자동 추가 · 공지 사진/예약 게시/읽음/메일 · 일정 · 기록 · 질문 · 혜택 사진 · 통계 · 알림');
+{
+  const e = createEnv({ quiet: true });
+  const tok = e.signup('20260002', '이학우', 'b@kookmin.ac.kr');
+  e.signup('20260001', '김관리', 'admin@kookmin.ac.kr');
+  const at = e.ok('adminLogin', { studentId: '20260001', password: '123456' }).token;
+  const PX = 'data:image/png;base64,iVBORw0KGgo=';
+  // 운영 시트처럼: V8 머리글만 있는 [공지]·[혜택]·[예약]
+  const oldN = e.H['공지'].filter(h => h !== '게시시작' && h !== '사진'), oldL = e.H['혜택'].filter(h => h !== '사진');
+  e.mkSheet('공지', [oldN, oldN.map(h => ({ '상태': '게시', '분류': '학사', '제목': '시트에서 쓴 공지' })[h] || '')]);
+  e.sheets['혜택'].data = [oldL, oldL.map(h => ({ '묶음': '식당', '이름': '학식', '링크': 'https://example.com', '사용': '사용' })[h] || '')];
+  e.sheets['예약'].data = [e.H['예약'].filter(h => h !== '전날알림')];
+  t('V8 시트에 없는 새 열(게시시작·사진·전날알림)은 처음 읽을 때 맨 끝에 붙는다', () => {
+    eq(e.ok('notices', { token: tok }).list[0].title, '시트에서 쓴 공지'); eq(e.ok('links', {})[0].items[0].name, '학식'); e.ok('roomInfo', {});
+    yes(e.sheets['공지'].data[0].slice(-2).join() === '게시시작,사진');
+    yes(e.sheets['혜택'].data[0].slice(-1)[0] === '사진');
+    yes(e.sheets['예약'].data[0].slice(-1)[0] === '전날알림');
+  });
+  let nid;
+  t('공지에 사진을 붙이면 학우 화면에 사진 주소가 온다', () => {
+    nid = e.ok('adminNoticeSave', { token: at, category: '행사', title: '사진 공지', content: '내용', photos: [PX, PX] }).id;
+    const n = e.ok('notices', { token: tok }).list.find(x => x.id === nid);
+    eq(n.photos.length, 2); yes(/thumbnail\?id=/.test(n.photos[0].thumb));
+    yes(Object.values(e.files).filter(f => !f.trashed && /사진 공지/.test(f.name)).every(f => f.shared), '링크가 있는 사람 보기로 연다');
+  });
+  t('고칠 때 뺀 사진은 휴지통으로 가고, 남긴 사진은 그대로다', () => {
+    const n = e.ok('notices', { token: tok }).list.find(x => x.id === nid);
+    e.ok('adminNoticeSave', { token: at, id: nid, category: '행사', title: '사진 공지', content: '내용', keepPhotos: [n.photos[0].id], photos: [] });
+    eq(e.ok('notices', { token: tok }).list.find(x => x.id === nid).photos.map(p => p.id), [n.photos[0].id]);
+    yes(e.files[n.photos[1].id].trashed);
+  });
+  t('사진은 6장까지', () => err(e.api('adminNoticeSave', { token: at, category: '행사', title: '많은 사진', photos: [PX, PX, PX, PX, PX, PX, PX] }), /6장/));
+  t('예약 게시: 게시 시각 전에는 학우에게 안 보이고, 관리자에게는 [예약]으로 보인다', () => {
+    const d = new Date(Date.now() + 3 * 86400000), ymd = e.ctx.ymd_(d);
+    const r = e.ok('adminNoticeSave', { token: at, category: '학사', title: '나중 공지', publishAt: ymd + ' 09:00' });
+    yes(!e.ok('notices', { token: tok }).list.some(x => x.id === r.id));
+    const a = r.notices.live.find(x => x.id === r.id); yes(a.scheduled && a.publishAt === ymd + ' 09:00');
+    const row = e.sheets['공지'].data.find(x => x.includes(r.id)), c = e.sheets['공지'].data[0].indexOf('게시시작');
+    row[c] = e.ymd(-1) + ' 09:00';
+    yes(e.ok('notices', { token: tok }).list.some(x => x.id === r.id), '게시 시각이 지나면 보인다');
+  });
+  t('게시 시각이 30분 단위가 아니거나 마감보다 늦으면 거절', () => {
+    err(e.api('adminNoticeSave', { token: at, category: '학사', title: '이상한 시각', publishAt: e.ymd(2) + ' 09:10' }), /30분/);
+    err(e.api('adminNoticeSave', { token: at, category: '학사', title: '거꾸로', deadline: e.ymd(2), dueTime: '10:00', publishAt: e.ymd(3) + ' 09:00' }), /마감보다/);
+  });
+  t('공지를 열면 읽음이 한 번만 남고, 관리자에게 읽은 사람 수가 보인다', () => {
+    e.ok('noticeRead', { token: tok, id: nid }); delete e.cache['nr_' + nid + '_20260002']; e.ok('noticeRead', { token: tok, id: nid });
+    eq(e.rows('공지읽음').length, 1);
+    eq(e.ok('adminData', { token: at }).notices.live.find(x => x.id === nid).reads, 1);
+  });
+  t('메일로도 보내기: 공지 메일을 끈 학우는 빼고 보낸다', () => {
+    e.ok('prefs', { token: tok, set: { notice: false } });
+    const before = e.mails.length;
+    const r = e.ok('adminNoticeSave', { token: at, category: '학생회', title: '메일 공지', content: '안녕', mail: true });
+    eq(r.mailed, 1); const m = e.mails[e.mails.length - 1]; yes(!/b@kookmin/.test(m.bcc || m.to) && e.mails.length === before + 1);
+    e.ok('prefs', { token: tok, set: { notice: true } });
+  });
+  t('메일 한도가 모자라면 공지를 올리기 전에 알린다', () => {
+    const e2 = createEnv({ quiet: true, mailQuota: 100 }); e2.signup('20260001', '김관리', 'admin@kookmin.ac.kr');
+    const a2 = e2.ok('adminLogin', { studentId: '20260001', password: '123456' }).token;
+    e2.ctx.MailApp.getRemainingDailyQuota = () => 5;
+    err(e2.api('adminNoticeSave', { token: a2, category: '학생회', title: '못 보냄', mail: true }), /보낼 수 있는 메일/);
+    eq(e2.rows('공지').length, 0, '저장하지 않는다');
+  });
+  t('알림 설정: 기본은 모두 켬, 끄면 [알림설정]에 남는다', () => {
+    eq(e.ok('prefs', { token: tok }), { rent: true, room: true, notice: true });
+    eq(e.ok('prefs', { token: tok, set: { rent: false } }).rent, false);
+    eq(e.rows('알림설정')[0]['반납 알림'], '끔');
+  });
+  t('반납 알림을 끄면 하루 전 메일이 안 가고, 연체 메일은 그대로 간다', () => {
+    const tomorrow = new Date(Date.now() + 86400000); tomorrow.setHours(23, 59, 0, 0);
+    e.add('대여기록', { '상태': '대여중', '물품번호': 'B-1', '품목': '책', '이름': '이학우', '학번': '20260002', '이메일': 'b@kookmin.ac.kr', '대여ID': 'R1', '대여일시': new Date(), '반납기한': tomorrow });
+    e.add('대여기록', { '상태': '대여중', '물품번호': 'B-2', '품목': '책2', '이름': '이학우', '학번': '20260002', '이메일': 'b@kookmin.ac.kr', '대여ID': 'R2', '대여일시': new Date(Date.now() - 9 * 86400000), '반납기한': new Date(Date.now() - 2 * 86400000) });
+    e.ctx.dailyJob();
+    const mine = e.mails.filter(m => m.to === 'b@kookmin.ac.kr');
+    yes(!mine.some(m => /반납해 주세요/.test(m.subject)) && mine.some(m => /기한이 지났어요/.test(m.subject)));
+    e.ok('prefs', { token: tok, set: { rent: true } });
+  });
+  t('강의실 예약 전날 아침에 한 번 알린다', () => {
+    e.add('예약', { '상태': '예약확정', '날짜': e.ymd(1), '시작': 10, '끝': 12, '이름': '이학우', '학번': '20260002', '이메일': 'b@kookmin.ac.kr', '예약ID': 'K1', '예약일시': new Date() });
+    eq(e.ctx.roomReminders_(), 1); eq(e.ctx.roomReminders_(), 0, '두 번 보내지 않는다');
+  });
+  t('학과 일정: 관리자가 넣으면 달력에 공지 마감과 함께 나온다', () => {
+    const r = e.ok('adminEventSave', { token: at, date: e.ymd(5), end: e.ymd(7), title: '중간고사', category: '시험' });
+    e.ok('adminNoticeSave', { token: at, category: '학사', title: '마감 공지', deadline: e.ymd(3) });
+    const c = e.ok('calendar', { token: tok });
+    yes(c.events.some(x => x.kind === 'event' && x.title === '중간고사' && x.end === e.ymd(7)));
+    yes(c.events.some(x => x.kind === 'notice' && x.title === '마감 공지'));
+    err(e.api('adminEventSave', { token: at, date: e.ymd(5), end: e.ymd(4), title: '거꾸로' }), /끝나는 날/);
+    eq(e.ok('adminEventDelete', { token: at, id: r.id }).events.length, 0);
+  });
+  t('내 지난 기록: 대여·예약을 최근 순으로, 요약과 함께', () => {
+    const h = e.ok('history', { token: tok });
+    eq(h.rentals.length, 2); eq(h.rooms.length, 1); eq(h.summary.roomHours, 2); yes(h.rentals.some(r => r.late));
+  });
+  t('자주 묻는 질문: 시트가 없으면 기본 질문, 관리자가 고치면 시트가 생긴다', () => {
+    yes(e.ok('faq', {}).items.length >= 5);
+    const r = e.ok('adminFaqSave', { token: at, category: '기타', q: '과방은 어디인가요?', a: '북악관 1층이에요', order: 0 });
+    yes(e.rows('자주묻는질문').length === 9 && e.ok('faq', {}).items[0].q === '과방은 어디인가요?');
+    e.ok('adminFaqDelete', { token: at, id: r.id }); eq(e.rows('자주묻는질문').length, 8);
+  });
+  t('혜택: 링크 없이 사진만 있어도 학우 화면에 보이고, 둘 다 없으면 거절', () => {
+    err(e.api('adminLinkSave', { token: at, title: '빈 혜택', group: '할인' }), /링크나 사진/);
+    e.ok('adminLinkSave', { token: at, title: '도서관 이용 안내', group: '도서관', desc: '로그인 후 화면 정리', photos: [PX, PX, PX] });
+    const g = e.ok('links', {}).find(x => x.group === '도서관');
+    eq(g.items[0].photos.length, 3); eq(g.items[0].url, '');
+  });
+  t('혜택 고치기·지우기는 이름까지 맞아야 한다(그 사이 시트가 바뀐 경우 대비)', () => {
+    const L = e.ok('adminData', { token: at }).links.find(x => x.name === '도서관 이용 안내');
+    err(e.api('adminLinkSave', { token: at, id: L.id, name: '다른 이름', title: '도서관 이용 안내', url: 'https://lib.kookmin.ac.kr' }), /찾을 수 없어요/);
+    const r = e.ok('adminLinkSave', { token: at, id: L.id, name: L.name, title: '도서관 이용 안내', url: 'https://lib.kookmin.ac.kr', keepPhotos: [L.photos[0].id] });
+    eq(r.links.find(x => x.name === '도서관 이용 안내').photos.length, 1);
+    e.ok('adminLinkDelete', { token: at, id: L.id, name: L.name }); yes(!e.ok('links', {}).some(x => x.group === '도서관'));
+  });
+  t('운영 통계: 이번 학기 대여·예약·건의 수와 CSV 원자료', () => {
+    const st = e.ok('adminStats', { token: at, from: e.ymd(-30), to: e.ymd(30) });
+    eq(st.rent.total, 2); eq(st.room.total, 1); eq(st.room.byHour[10] + st.room.byHour[11], 2); eq(st.raw.rentals.length, 2); yes(st.notice.total >= 3);
+    err(e.api('adminStats', { token: at, from: e.ymd(1), to: e.ymd(-1) }), /앞이에요/);
+    err(e.api('adminStats', { token: tok }), /로그인/);
+  });
+}
+
 console.log('\n■ 화면 파일 짝 맞춤');
 {
   const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..');
