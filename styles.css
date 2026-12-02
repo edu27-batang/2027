@@ -773,3 +773,9 @@ button.lk{width:100%;text-align:left}
 .sk-row em{flex:none;width:52px;height:22px;border-radius:8px}
 .sk-row:nth-child(2) b{width:54%} .sk-row:nth-child(3) b{width:76%}
 @media (prefers-reduced-motion: reduce){.cal-sk .cd .bars::before,.cal-sk .cd .bars::after,.sk-row b,.sk-row small,.sk-row em{animation:none}}
+/* 3월 정식 오픈 전 가림막: 물품대여·강의실 예약 타일 */
+.tile.soon{opacity:.55;filter:grayscale(.6)}
+.tile.soon small{color:var(--green-deep);font-weight:700}
+.soon-sheet{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.soon-sheet b{font-size:20px;margin-top:4px}
+.soon-sheet .lead{margin:0 0 12px}

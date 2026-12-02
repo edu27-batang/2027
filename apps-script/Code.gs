@@ -126,6 +126,8 @@ var SETTING_DEFAULTS = [
   ['■ 관리자', null, ''],
   ['관리자 학번', '', '관리자 화면에 들어올 수 있는 학우의 학번. 여러 명이면 쉼표로 구분. 그 학우의 바탕화면 계정(학번·비밀번호)으로 들어와요'],
   ['관리자 이메일', '', '알림과 아침 요약을 받을 주소. 여러 명이면 쉼표로 구분(한 명마다 메일 한도 1통)'],
+  ['물품대여 열기', '사용 안 함', '3월 정식 오픈 전 가림막. "사용"으로 바꾸면 학우에게 물품대여가 바로 열려요(관리자 화면은 늘 열림)'],
+  ['강의실 예약 열기', '사용 안 함', '3월 정식 오픈 전 가림막. "사용"으로 바꾸면 학우에게 강의실 예약이 바로 열려요(관리자 화면은 늘 열림)'],
   ['관리자 즉시 알림', '사용', '사용 안 함이면 반납·신고·퇴실·건의 알림을 아침 요약 한 통으로만 받아요'],
   ['■ 건드리지 않는 값', null, '초기 설정이 채워요'],
   ['원본 사진 폴더 ID', '', '이 폴더에 강의실 원본 사진을 올리면 퇴실 화면에 보여요'],
@@ -176,6 +178,20 @@ function doPost(e) {
 
 function json_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
 
+/*
+ * 3월 정식 오픈 전 가림막(V9): [설정]의 '물품대여 열기'·'강의실 예약 열기'가 "사용"이 아니면
+ * 학우의 물품대여·강의실 예약 요청을 모두 거절한다(화면을 우회해도 막힘). 관리자 요청은 막지 않는다.
+ * 3월에 시트 칸을 "사용"으로 바꾸면 바로 열린다. 가림막을 아예 없애려면 이 블록과 api()의 gate 두 줄, app.js의 '가림막' 표시 부분을 지운다.
+ */
+var GATED_ = { '물품대여 열기': ['catalog', 'rent', 'mine', 'requestReturn'], '강의실 예약 열기': ['roomInfo', 'roomBook', 'roomMine', 'roomCancel', 'roomCheckout'] };
+function featureOpen_(key) { return String(getSetting_(key) || '').trim() === '사용'; }
+function closedGate_(name) {
+  try {
+    for (var k in GATED_) if (GATED_[k].indexOf(name) >= 0 && !featureOpen_(k)) return (k === '물품대여 열기' ? '물품대여' : '강의실 예약') + '는 3월에 열려요. 조금만 기다려 주세요!';
+  } catch (e) { }
+  return '';
+}
+
 /** 화면에서 부르는 단 하나의 입구. 허용한 함수만 실행하고 결과를 {ok, data|error}로 감싼다. */
 function api(name, payload) {
   var routes = {
@@ -197,10 +213,12 @@ function api(name, payload) {
     adminLinkSave: apiAdminLinkSave_, adminLinkDelete: apiAdminLinkDelete_, adminStats: apiAdminStats_
   };
   settingsCache_ = null; // 요청마다 [설정]을 새로 읽는다
-  tableMemo_ = {};      // 시트도 요청마다 새로 읽는다(한 요청 안에서는 한 번만)
+  tableMemo_ = {};
+  var gate = closedGate_(name);      // 시트도 요청마다 새로 읽는다(한 요청 안에서는 한 번만)
   currentAdmin_ = null;
   try {
     if (!Object.prototype.hasOwnProperty.call(routes, name)) throw userError_('알 수 없는 요청입니다.');
+    if (gate) throw userError_(gate);
     var data = routes[name](payload || {});
     if (currentAdmin_ && ADMIN_LOG_LABEL[name]) logAdmin_(name, payload || {}, data);
     return { ok: true, data: data };
@@ -446,6 +464,7 @@ function apiHome_(p) {
     roomName: info.room, roomFreeToday: freeHours_(ymd_(new Date()), rooms, info),
     rentDays: rentDays_(), maxPerPerson: maxPerPerson_(), location: location_(),
     roomStart: info.start, roomEnd: info.end, roomMaxPer: info.maxPer, roomMaxDay: info.maxDay, openDay: info.openDay, roomCap: info.cap,
+    rentOpen: featureOpen_('물품대여 열기'), roomOpen: featureOpen_('강의실 예약 열기'),
     roomMinPeople: info.minPeople, roomMaxTwo: Math.min(info.maxTwo, info.maxPer), lateLimit: lateLimit_(), banDays: rentBanDays_()
   };
   if (me) {

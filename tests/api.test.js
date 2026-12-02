@@ -447,6 +447,27 @@ console.log('\n■ V9 시트 정리');
   });
 }
 
+console.log('\n■ 3월 오픈 전 가림막');
+{
+  const e = createEnv({ quiet: true, settings: { '물품대여 열기': '사용 안 함', '강의실 예약 열기': '사용 안 함' } });
+  const tok = e.signup('20260002', '이학우', 'b@kookmin.ac.kr');
+  t('닫혀 있으면 학우의 물품대여·강의실 요청을 모두 거절하고, 홈에 닫힘을 알린다', () => {
+    ['catalog', 'rent', 'mine', 'requestReturn'].forEach(n => err(e.api(n, { token: tok }), /3월에 열려요/));
+    ['roomInfo', 'roomBook', 'roomMine', 'roomCancel', 'roomCheckout'].forEach(n => err(e.api(n, { token: tok }), /3월에 열려요/));
+    const h = e.ok('home', { token: tok }); eq([h.rentOpen, h.roomOpen], [false, false]);
+    yes(e.ok('links', {}) && e.ok('calendar', { token: tok }) && e.ok('suggest', { token: tok, category: '기타', content: '건의는 열려 있어요' }), '건의·혜택·캘린더는 열림');
+  });
+  t('시트에서 "사용"으로 바꾸면 바로 열린다', () => {
+    e.sheets['설정'].data.find(r => r[0] === '물품대여 열기')[1] = '사용';
+    yes(e.ok('catalog', { token: tok })); eq(e.ok('home', { token: tok }).rentOpen, true);
+    err(e.api('roomInfo', {}), /3월에 열려요/);
+  });
+  t('설정 줄이 아예 없어도(운영 시트) 기본은 닫힘', () => {
+    const e2 = createEnv({ quiet: true }); e2.sheets['설정'].data = e2.sheets['설정'].data.filter(r => !/열기$/.test(r[0]));
+    err(e2.api('roomInfo', {}), /3월에 열려요/);
+  });
+}
+
 console.log('\n■ 화면 파일 짝 맞춤');
 {
   const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..');

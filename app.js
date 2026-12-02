@@ -60,7 +60,28 @@ var poll = null;
 var navBack = false, noGhost = false; // navBack: 이번 이동은 '뒤로'(걷어 내기) · noGhost: 이번 이동은 넘김 효과 없이
 var navFromPop = false;                // 휴대폰 '뒤로'(방문 기록)에서 온 이동인지
 var scrollMemo = {};                   // 화면 깊이별 스크롤 위치: 뒤로 오면 보던 자리로 돌아온다
+/*
+ * 3월 정식 오픈 전 가림막: 서버가 rentOpen/roomOpen을 false로 보내면 물품대여·강의실 예약 화면으로 가는 모든 길(타일·바로 가기·알림·캘린더)을 막고 안내만 띄운다.
+ * 시트 [설정]의 '물품대여 열기'·'강의실 예약 열기'를 "사용"으로 바꾸면 열린다. 없애려면 이 블록과 tile()·homeTiles()의 '가림막' 부분을 지운다.
+ */
+var GATE_VIEWS = { rent: 'rent', pick: 'rent', rented: 'rent', mine: 'rent', returned: 'rent', room: 'room', roomForm: 'room', roomDone: 'room', roomMine: 'room', checkout: 'room', checkedOut: 'room' };
+function gateClosed(kind) { var h = S.home; return !!h && (kind === 'rent' ? h.rentOpen === false : h.roomOpen === false); }
+function showSoon(kind) {
+  var name = kind === 'rent' ? '물품대여' : '강의실 예약';
+  var m = document.createElement('div'); m.className = 'overlay';
+  m.innerHTML = '<div class="sheet soon-sheet" role="dialog" aria-modal="true" aria-labelledby="soonT">' + taang(kind === 'rent' ? 'book' : 'room', 120) +
+    '<b id="soonT">' + name + '는 3월에 열려요</b><p class="lead">정식 오픈 준비 중이에요. 그동안 공지·이달의 캘린더·건의·혜택은 지금 바로 쓸 수 있어요.</p>' +
+    '<button class="btn primary" data-x>알겠어요</button></div>';
+  m.onclick = function (e) { if (e.target === m || e.target.closest('[data-x]')) closeOverlay(m); };
+  openOverlay(m);
+}
 function go(view, push) {
+  var gk = GATE_VIEWS[view];
+  if (gk && gateClosed(gk)) {
+    while (stack.length > 1 && GATE_VIEWS[stack[stack.length - 1]]) stack.pop(); // 바로 가기가 미리 쌓아 둔 칸은 걷는다
+    if (!$('#app .fade') || AUTH_VIEWS[stack[stack.length - 1]]) { stack = ['home']; go('home', false); } // 바로 가기로 들어온 경우 홈부터
+    return showSoon(gk);
+  }
   var fromY = window.scrollY || 0;
   if (push !== false) stack.push(view);
   while (closeTopOverlay()) { /* 열린 창은 모두 닫는다 */ }
@@ -374,7 +395,9 @@ var VIEWS = {
 };
 
 function tile(view, pose, name, sub) {
-  return '<button class="tile" onclick="to(\'' + view + '\')">' + taang(pose, 86, 'tg') + '<div class="tt"><b>' + name + '</b><small id="sub_' + view + '">' + esc(sub) + '</small></div></button>';
+  var shut = GATE_VIEWS[view] && gateClosed(GATE_VIEWS[view]); // 가림막
+  if (shut) sub = '3월에 열려요';
+  return '<button class="tile' + (shut ? ' soon' : '') + '" onclick="to(\'' + view + '\')"' + (shut ? ' aria-label="' + (view === 'rent' ? '물품대여' : '강의실 예약') + ', 3월에 열려요"' : '') + '>' + taang(pose, 86, 'tg') + '<div class="tt"><b>' + name + '</b><small id="sub_' + view + '">' + esc(sub) + '</small></div></button>';
 }
 /* 홈 타일: 설명 대신 지금 상태 */
 function homeTiles() {
@@ -684,6 +707,7 @@ function refreshHome() {
   return once('home' + start, function () { return call('home', { codes: store.get('codes') || [] }); }).then(function (h) {
     if (start !== S.mut) return refreshHome(); // 가는 동안 빌리기·반납이 있었으면 버리고 다시
     var wasMember = S.me.member;
+    var wasGate = S.home ? String(S.home.rentOpen) + S.home.roomOpen : ''; // 가림막이 열리거나 닫히면 홈을 다시 그린다
     S.home = h; S.homeAt = Date.now(); S.homeMut = start;
     if (S.cat && h.rentMine) S.cat.mine = h.rentMine;
     if (h.me) { S.me = h.me; store.set('user', h.me); }
@@ -691,7 +715,7 @@ function refreshHome() {
     if (h.orgName && h.orgName !== ORG) { ORG = h.orgName; store.set('org', ORG); }
     var keep = Object.assign({}, h); store.set('home', keep);
     if (stack[stack.length - 1] !== 'home') return;
-    if (wasMember !== S.me.member) { noGhost = true; return go('home', false); }
+    if (wasMember !== S.me.member || (wasGate && wasGate !== String(h.rentOpen) + h.roomOpen)) { noGhost = true; return go('home', false); }
     var fresh = document.createElement('div'); fresh.innerHTML = homeTiles();
     ['rent', 'room', 'suggest', 'links'].forEach(function (k) {
       var a = $('#sub_' + k), b = fresh.querySelector('#sub_' + k);
