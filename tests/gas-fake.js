@@ -83,7 +83,7 @@ function createEnv(opts) {
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8'), ctx, { filename: 'Code.gs' });
   const H = ctx.HEADERS;
-  mkSheet('설정', [['항목', '값', '설명']].concat(Object.entries(Object.assign({ '관리자 학번': '20260001', '관리자 이메일': 'admin@kookmin.ac.kr', '웹앱 주소': 'https://example.github.io/2027/' }, opts.settings || {})).map(([k, v]) => [k, v, ''])));
+  mkSheet('설정', [['항목', '값', '설명']].concat(Object.entries(Object.assign({ '관리자 학번': '20260001', '관리자 이메일': 'admin@kookmin.ac.kr', '웹앱 주소': 'https://example.github.io/2027/', '물품대여 열기': '사용', '강의실 예약 열기': '사용' }, opts.settings || {})).map(([k, v]) => [k, v, ''])));
   ['물품', '납부자', '혜택', '대여기록', '물품신고', '대여정지', '예약', '예약중지', '건의', '회원'].forEach(n => mkSheet(n, [H[n]]));
   const env = { ctx, sheets, cache, props, mails, mkSheet, H, files, folders, mkFolder,
     api: (n, p) => ctx.api(n, p || {}),
