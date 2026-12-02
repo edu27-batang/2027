@@ -659,9 +659,13 @@ var AFTER = {
     }).catch(function (e) { var b = $('#ntBody'); if (b) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
   },
   cal: function () {
+    S.calLoading = !S.cal;
     paintCal();
-    loadCal().then(function () { if (stack[stack.length - 1] === 'cal') paintCal(); })
-      .catch(function (e) { var a = $('#calAgenda'); if (a) a.insertAdjacentHTML('afterbegin', '<div class="card" style="margin-top:14px">' + oops(e.message) + '</div>'); });
+    loadCal().then(function () { S.calLoading = false; if (stack[stack.length - 1] === 'cal') paintCal(); })
+      .catch(function (e) {
+        S.calLoading = false; if (stack[stack.length - 1] !== 'cal') return;
+        paintCal(); var a = $('#calAgenda'); if (a) a.insertAdjacentHTML('afterbegin', '<div class="card" style="margin-top:14px">' + oops(e.message) + '</div>');
+      });
     $('#calGrid').addEventListener('click', function (e) {
       var b = e.target.closest('[data-d]'); if (!b) return;
       S.calDay = b.dataset.d; paintCal();
@@ -1659,8 +1663,14 @@ function calAgenda() {
 function paintCal() {
   var ym = S.calMonth, g = $('#calGrid'), a = $('#calAgenda'), t = $('#calTitle');
   if (t) t.textContent = Number(ym.slice(0, 4)) + '년 ' + Number(ym.slice(5, 7)) + '월';
-  if (g) g.innerHTML = calGrid();
-  if (a) a.innerHTML = calAgenda();
+  var wait = !S.cal && S.calLoading; // 학과 일정을 처음 받는 동안: 날짜 칸은 그대로 두고 일정 자리만 반짝이는 뼈대로
+  if (g) { g.innerHTML = wait ? calMonthGrid(ym, [], S.calDay, ymdToday()) : calGrid(); g.classList.toggle('cal-sk', wait); g.setAttribute('aria-busy', wait ? 'true' : 'false'); }
+  if (a) a.innerHTML = wait ? calAgendaSkel() : calAgenda();
+}
+/* 캘린더를 불러오는 동안 아래 일정 목록 자리 */
+function calAgendaSkel() {
+  return '<p class="sr">캘린더를 불러오고 있어요</p><div class="sk-h" aria-hidden="true"></div>' +
+    '<div class="sk-rows" aria-hidden="true">' + [0, 1, 2].map(function () { return '<div class="sk-row"><i></i><span><b></b><small></small></span><em></em></div>'; }).join('') + '</div>';
 }
 function calMove(step) {
   var y = Number(S.calMonth.slice(0, 4)), m = Number(S.calMonth.slice(5, 7)) + step;

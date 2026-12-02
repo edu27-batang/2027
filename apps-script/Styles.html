@@ -760,4 +760,21 @@ button.lk{width:100%;text-align:left}
 .help-faq .h2:first-of-type{margin-top:18px}
 .help-faq .faq{box-shadow:inset 0 0 0 1px var(--line)}
 .sheet:focus,.vw:focus,[role=dialog]:focus{outline:none}
+/* 이달의 캘린더 불러오는 중: 날짜 칸 안의 일정 자리와 아래 목록을 반짝이는 뼈대로 */
+.cal-sk .cd{pointer-events:none}
+.cal-sk .cd .bars::before,.cal-sk .cd .bars::after{content:"";position:absolute;left:6px;right:6px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--card2) 0,var(--line) 50%,var(--card2) 100%);background-size:200% 100%;animation:sk 1.2s infinite}
+.cal-sk .cd .bars::before{top:0}
+.cal-sk .cd .bars::after{top:8px;right:40%}
+.cal-sk .cd:nth-child(3n) .bars::after,.cal-sk .cd:nth-child(4n+1) .bars::before{display:none}
+.sk-h{width:128px;height:14px;border-radius:7px;margin:26px 4px 12px;background:var(--card2)}
+.sk-rows{display:flex;flex-direction:column;gap:8px}
+.sk-row{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 14px 10px 0;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.sk-row i{flex:none;width:4px;align-self:stretch;margin:-10px 0;background:var(--line)}
+.sk-row span{flex:1;display:flex;flex-direction:column;gap:7px}
+.sk-row b,.sk-row small,.sk-row em{display:block;border-radius:6px;background:linear-gradient(90deg,var(--card2) 0,var(--line) 50%,var(--card2) 100%);background-size:200% 100%;animation:sk 1.2s infinite}
+.sk-row b{height:13px;width:68%}
+.sk-row small{height:10px;width:42%}
+.sk-row em{flex:none;width:52px;height:22px;border-radius:8px}
+.sk-row:nth-child(2) b{width:54%} .sk-row:nth-child(3) b{width:76%}
+@media (prefers-reduced-motion: reduce){.cal-sk .cd .bars::before,.cal-sk .cd .bars::after,.sk-row b,.sk-row small,.sk-row em{animation:none}}
 </style>

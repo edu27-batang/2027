@@ -104,6 +104,9 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.click('.more-btn:has-text("이달의 캘린더")'); await settle(); await pg.waitForSelector('.cgrid .cd');
     await pg.waitForFunction(() => document.querySelectorAll('.cd .dots i').length > 0);
     ok(await pg.locator('.cd.today.on').count() === 1, '달력은 오늘이 골라진 채 열린다');
+    const sk = await pg.evaluate(() => { const keep = S.cal; S.cal = null; S.calLoading = true; paintCal(); const r = { grid: !!document.querySelector('#calGrid.cal-sk[aria-busy="true"]'), rows: document.querySelectorAll('#calAgenda .sk-row').length };
+      S.cal = keep; S.calLoading = false; paintCal(); r.after = !document.querySelector('.cal-sk'); return r; });
+    ok(sk.grid && sk.rows === 3 && sk.after, '캘린더를 불러오는 동안 일정 자리와 목록에 스켈레톤이 보이고, 다 받으면 사라진다');
     const barsIn = async () => { await pg.evaluate(() => { const ev = S.cal.events.find(x => x.kind === 'event' && x.end > x.date); S.calDay = ev.date; S.calMonth = ev.date.slice(0, 7); paintCal(); }); const n = await pg.locator('.cd .bars .bar').count(); await pg.evaluate(() => { S.calDay = ymdToday(); S.calMonth = S.calDay.slice(0, 7); paintCal(); }); return n; };
     ok(await barsIn() >= 6 && await pg.locator('.cd .dots i.mine').count() >= 1 && /종강 총회/.test(await pg.textContent('#calAgenda')) && /반납/.test(await pg.textContent('#calAgenda')), '학과 일정은 색 막대, 내 반납일·공지 마감은 회색 점, 다가오는 일정에 둘 다 보인다');
     await shot('11-calendar');
