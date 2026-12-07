@@ -78,7 +78,20 @@ console.log('\n■ 물품 대여 · 반납');
   e.add('물품', { '물품번호': 'W-001', '구분': '복지물품', '이름': '우산', '반납 기한': '당일', '상태': '대여가능' });
   const at = e.ok('adminLogin', { studentId: '20260001', password: '123456' }).token;
   let rid;
-  t('납부자가 아니면 빌릴 수 없다', () => err(e.api('rent', { token: admin, itemIds: ['B-001'] }), /납부자/));
+  t('학생회비 미납부자도 전공서적은 빌리고 반납할 수 있다', () => {
+    e.ok('rent', { token: admin, itemIds: ['B-001'] });
+    const r0 = e.rows('대여기록')[0]['대여ID'];
+    e.ok('requestReturn', { token: admin, rentalIds: [r0] }); e.ok('adminConfirm', { token: at, rentalIds: [r0] });
+    eq(e.rows('물품')[0]['상태'], '대여가능');
+    e.sheets['대여기록'].data.splice(1, 1);
+  });
+  t('미납부자는 복지물품을 빌릴 수 없고, 목록에는 잠김 정보가 온다', () => {
+    err(e.api('rent', { token: admin, itemIds: ['W-001'] }), /복지물품은 학생회비 납부자만/);
+    eq(e.rows('물품')[1]['상태'], '대여가능', '물품 상태는 그대로');
+    const c = e.ok('catalog', { token: admin }); eq([c.member, c.memberOnly], [false, ['복지물품']]);
+    eq(e.ok('catalog', { token: stu }).member, true);
+    yes(Array.isArray(e.ok('home', { token: admin }).rentMine), '미납부자도 홈에 내 대여가 온다');
+  });
   t('빌리면 물품이 대여중이 된다', () => {
     e.ok('rent', { token: stu, itemIds: ['B-001'] });
     eq(e.rows('물품')[0]['상태'], '대여중'); rid = e.rows('대여기록')[0]['대여ID'];

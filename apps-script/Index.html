@@ -102,7 +102,6 @@ function go(view, push) {
   while (closeTopOverlay()) { /* 열린 창은 모두 닫는다 */ }
   if (poll) { clearInterval(poll); poll = null; }
   if (!AUTH_VIEWS[view] && !S.token) { stack = ['login']; view = 'login'; }
-  if (view === 'rent' && !S.me.member) { stack = ['home']; view = 'home'; }
   var back = navBack; navBack = false;
   var mode = (noGhost || push === false) ? '' : (back ? 'pop' : 'push'); noGhost = false;
   // 아이폰에서 가장자리를 밀어 뒤로 오면 브라우저가 이미 넘김 효과를 보여 줬다
@@ -173,7 +172,7 @@ var VIEWS = {
     return '<div class="home-head">' + logoHw(444, 'home-logo') +
       '<div class="home-sub">' + noticeFab() + '<span class="grow"></span>' + bellBtn() + helpBtn() +
       '<button class="me-chip" onclick="go(\'profile\')" aria-label="내 정보">' + esc(S.me.name) + '님 ' + I.chev + '</button></div></div>' +
-      '<div class="tiles' + (member ? '' : ' three') + '" id="tiles">' + homeTiles() + '</div>' + homeMore() +
+      '<div class="tiles" id="tiles">' + homeTiles() + '</div>' + homeMore() +
       '<div id="ntBox">' + noticeStrip() + '</div>' +
       '<div id="myBox">' + myBox() + '</div>' + a2hsCard() +
       '<p class="foot" id="homeFoot">' + esc(ORG) + '</p>';
@@ -418,7 +417,7 @@ function tile(view, pose, name, sub) {
 function homeTiles() {
   var h = S.home || {}, n = function (v) { return v != null; };
   var newAns = newAnswers().length;
-  return (S.me.member ? tile('rent', 'book', hw('물품대여'), n(h.itemsAvailable) ? '빌릴 수 있는 물품 ' + h.itemsAvailable + '개' : '전공서적·복지물품') : '') +
+  return tile('rent', 'book', hw('물품대여'), n(h.itemsAvailable) ? '빌릴 수 있는 물품 ' + h.itemsAvailable + '개' : '전공서적·복지물품') +
     tile('room', 'room', hw('강의실 예약'), n(h.roomFreeToday) ? (h.roomFreeToday ? '오늘 빈 시간 ' + h.roomFreeToday + '시간' : '오늘은 예약이 다 찼어요') : (h.roomName || '북악관 1005호')) +
     tile('suggest', 'letter', hw('건의'), newAns ? '새 답변 ' + newAns + '개' : '학생회에 건의해요') +
     tile('links', 'point', hw('혜택'), '학교 시스템·대학생 혜택');
@@ -559,7 +558,7 @@ function myBox() {
     return '<button class="qbar' + (tone ? ' ' + tone : '') + '" onclick="' + fn + '()"><span class="qi">' + icon + '</span>' +
       '<span class="qt"><b>' + title + '</b><small>' + sub + '</small></span>' + (chip || '') + '<span class="qc" aria-hidden="true">›</span></button>';
   };
-  var rent = (S.me.member && h.rentMine) || [];
+  var rent = h.rentMine || [];
   if (rent.length) {
     var out = rent.filter(function (r) { return r.status === '대여중'; });
     var late = rent.filter(function (r) { return r.overdue; }).length;
@@ -807,10 +806,13 @@ function renderSeg() {
   var seg = $('#seg'); if (!seg || !S.cat) return;
   seg.innerHTML = ['전공서적', '복지물품'].map(function (t) {
     var n = S.cat.items.filter(function (it) { return it.type === t && it.available; }).length;
-    return '<button role="tab" aria-selected="' + (S.tab === t) + '" class="' + (S.tab === t ? 'on' : '') + '" onclick="setTab(\'' + t + '\')">' + t + ' ' + n + '</button>';
+    var lock = typeLocked(t);
+    return '<button role="tab" aria-selected="' + (S.tab === t) + '" class="' + (S.tab === t ? 'on' : '') + (lock ? ' locked' : '') + '" onclick="setTab(\'' + t + '\')">' + t + ' ' + (lock ? '<span class="lk-ic" aria-label="납부자 전용">' + I.lock + '</span>' : n) + '</button>';
   }).join('');
 }
 function setTab(t) { S.tab = t; renderSeg(); renderItems(); }
+/* 학생회비 미납부자: 복지물품은 목록을 흐리게 보여 주고 잠금 안내를 얹는다(전공서적은 누구나) */
+function typeLocked(t) { var c = S.cat || {}; return (c.memberOnly || ['복지물품']).indexOf(t) >= 0 && !(c.member != null ? c.member : S.me.member); }
 var ITEM_STATE = {
   '점검중': ['warn', '점검 중', '학생회가 상태를 확인하고 있어요'],
   '반납확인중': ['warn', '반납 확인 중', '학생회가 반납을 확인하고 있어요']
@@ -823,15 +825,19 @@ function renderItems() {
     return it.type === S.tab;
   });
   list.sort(function (a, b) { return (b.available - a.available) || a.id.localeCompare(b.id); });
-  if (!list.length) box.innerHTML = '<div class="card">' + oops(q ? '찾는 물품이 없어요' : '아직 등록된 물품이 없어요', q ? 'thinking' : 'sorry') + '</div>';
-  else box.innerHTML = '<div class="list">' + list.map(function (it) {
+  var locked = !q && typeLocked(S.tab);
+  if (!list.length && !locked) box.innerHTML = '<div class="card">' + oops(q ? '찾는 물품이 없어요' : '아직 등록된 물품이 없어요', q ? 'thinking' : 'sorry') + '</div>';
+  else box.innerHTML = (locked ? '<div class="lock-wrap"><div class="lock-card" role="note">' + '<span class="lock-badge">' + I.lock + '</span>' +
+      '<b>복지물품은 학생회비 납부자만 빌릴 수 있어요</b><small>전공서적은 누구나 빌릴 수 있어요. 학생회비를 냈는데 잠겨 있다면 학생회에 알려 주세요.</small>' +
+      '<button class="btn sm soft" onclick="setTab(\'전공서적\')">전공서적 보러 가기</button></div><div class="list lock-blur" aria-hidden="true" inert>' : '<div class="list">') + (list.length ? '' : '<div class="item"></div><div class="item"></div><div class="item"></div>') + list.map(function (it) {
     var on = S.picked.indexOf(it.id) >= 0, st = ITEM_STATE[it.status];
+    if (q && typeLocked(it.type)) return '<button class="item" disabled><span class="num">' + esc(it.id) + '</span><div class="grow"><div class="nm">' + esc(it.name) + '</div><div class="ds">학생회비 납부자만 빌릴 수 있어요</div></div><span class="chip mute">' + I.lock.replace('<svg', '<svg width="12" height="12"') + ' 납부자 전용</span></button>';
     var sub = it.available ? '<span class="due-tag' + (/당일|익일/.test(it.dueLabel) ? ' soon' : '') + '">' + esc(it.dueLabel) + '</span>' + (it.desc ? ' ' + esc(it.desc) : '')
       : st ? st[2] : (it.due ? esc(it.due) + ' 반납 예정' : '대여 중');
     return '<button class="item' + (on ? ' on' : '') + '" ' + (it.available ? 'aria-pressed="' + on + '"' : 'disabled') + ' onclick="togglePick(\'' + jsq(it.id) + '\')">' +
       '<span class="num">' + esc(it.id) + '</span><div class="grow"><div class="nm">' + esc(it.name) + '</div><div class="ds">' + sub + '</div></div>' +
       (it.available ? '<span class="check">' + I.check + '</span>' : '<span class="chip ' + (st ? st[0] : 'mute') + '">' + (st ? st[1] : '대여 중') + '</span>') + '</button>';
-  }).join('') + '</div>';
+  }).join('') + '</div>' + (locked ? '</div>' : '');
   var btn = $('#pickBtn');
   btn.disabled = !S.picked.length;
   btn.textContent = S.picked.length ? S.picked.length + '개 빌리기' : '골라 주세요';
@@ -1223,7 +1229,7 @@ function helpSections() {
       '<ul><li><b>공지</b> 학과 공지를 마감 순서로 한눈에 보기</li><li><b>물품대여</b> 전공서적·복지물품 빌리고 반납하기</li><li><b>강의실 예약</b> ' + esc(room) + ' 시간 단위 예약</li>' +
       '<li><b>건의</b> 학생회에 건의하기(익명 가능)</li><li><b>혜택</b> 학교 시스템·대학생 혜택 바로가기(찾아가는 안내 사진 포함)</li></ul>' +
       '<p>그 밖에 홈의 <b>종</b>(오늘 챙길 알림: 반납·예약·답변·곧 마감 공지·학과 일정), <b>이달의 캘린더</b>(인스타 \'이달의 캘린더\'와 같은 학과 일정 + 공지 마감·내 반납일·내 예약)가 있어요. 이 창 위의 <b>[자주 묻는 질문]</b> 탭도 함께 봐 주세요.</p>' +
-      '<div class="tip">물품대여는 학생회비 납부자에게만 보여요. 납부했는데 안 보이면 학생회에 문의해 주세요.</div>' },
+      '<div class="tip">전공서적은 누구나, 복지물품은 학생회비 납부자만 빌릴 수 있어요. 납부했는데 복지물품이 잠겨 있으면 학생회에 문의해 주세요.</div>' },
     { key: 'notices', title: '공지', html:
       '<ol><li>홈 왼쪽 위 <b>공지 동그라미</b>를 눌러요. 빨간 숫자는 아직 안 읽은 공지 수예요.</li>' +
       '<li>목록에는 <b>제목</b>과 <b>마감</b>만 보여요. 눌러서 마감 기한·대상·자세한 내용을 봐요.</li>' +
@@ -1582,7 +1588,7 @@ function boot() {
 /* ── 알림함(종): 홈 정보로 화면에서 만든다. 서버에 따로 저장하지 않는다. 연 뒤에는 이 휴대폰에서 '본 것'으로 친다 ── */
 function alerts() {
   var h = S.home || {}, out = [], seen = seenNotices();
-  ((S.me.member && h.rentMine) || []).forEach(function (r) {
+  (h.rentMine || []).forEach(function (r) {
     if (r.status !== '대여중') return;
     if (r.overdue) out.push({ k: 'r-late-' + r.rid, tone: 'bad', icon: I.box, t: r.itemName + ' 반납 기한이 지났어요', s: r.daysLate + '일 지남 · 제자리에 돌려놓고 [반납하기]를 눌러 주세요', go: 'openMineFromHome()' });
     else if (r.dueRel === '오늘' || r.dueRel === '내일') out.push({ k: 'r-due-' + r.rid + '-' + r.dueRel, tone: 'warn', icon: I.box, t: r.itemName + ' ' + r.dueRel + '까지 반납', s: r.due + ' 23:59까지', go: 'openMineFromHome()' });
@@ -1644,7 +1650,7 @@ function openCal(day) {
 function calItems() {
   var h = S.home || {}, list = [];
   ((S.cal && S.cal.events) || []).forEach(function (e) { list.push(Object.assign({}, e)); });
-  ((S.me.member && h.rentMine) || []).forEach(function (r) {
+  (h.rentMine || []).forEach(function (r) {
     if (r.dueYmd && r.status === '대여중') list.push({ kind: 'rent', date: r.dueYmd, end: r.dueYmd, title: r.itemName + ' 반납', label: r.due + ' 23:59까지', overdue: r.overdue });
   });
   (h.roomMine || []).forEach(function (r) {

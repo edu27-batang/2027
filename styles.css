@@ -779,3 +779,17 @@ button.lk{width:100%;text-align:left}
 .soon-sheet{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
 .soon-sheet b{font-size:20px;margin-top:4px}
 .soon-sheet .lead{margin:0 0 12px}
+/* 복지물품 잠금(학생회비 미납부자): 목록은 흐리게, 그 위에 안내 카드 */
+.seg button.locked{color:var(--faint)}
+.seg button .lk-ic{display:inline-flex;vertical-align:-2px;margin-left:2px}
+.seg button .lk-ic svg{width:15px;height:15px}
+.lock-wrap{position:relative;min-height:260px}
+.lock-blur{filter:blur(5px);opacity:.6;pointer-events:none;user-select:none}
+.lock-blur .item:empty{min-height:64px}
+.lock-card{position:absolute;z-index:2;left:50%;top:28px;transform:translateX(-50%);width:min(100% - 24px,340px);display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:22px 18px 18px;border-radius:20px;background:var(--card);box-shadow:var(--sh2)}
+.lock-badge{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;background:var(--mint-soft);color:var(--green-deep)}
+.lock-badge svg{width:22px;height:22px}
+.lock-card b{font-size:16px;line-height:1.4}
+.lock-card small{font-size:13px;color:var(--sub);line-height:1.5}
+.lock-card .btn{margin-top:8px;width:auto;padding:0 16px}
+.item .chip svg{vertical-align:-1px}

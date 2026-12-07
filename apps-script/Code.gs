@@ -470,7 +470,7 @@ function apiHome_(p) {
   if (me) {
     out.me = profile_(me);
     if (tokenAge_(p) > TOKEN_REFRESH_DAYS_) out.token = makeToken_(me); // 로그인 유지 기간 연장
-    out.rentMine = out.me.member ? mineOf_(me.studentId, readRentals_()) : [];
+    out.rentMine = mineOf_(me.studentId, readRentals_());
     out.roomMine = roomMineOf_(me.studentId, rooms);
     var want = (p.codes || []).slice(0, 20).map(function (c) { return String(c).replace(/[^A-Za-z0-9]/g, '').toUpperCase(); });
     out.notices = noticeBrief_();
@@ -763,7 +763,7 @@ function apiResetPw_(p) {
  */
 function checkPerson_(p, full, anyone) {
   var u = authUser_(p);
-  if (!anyone && !isPayer_(u.studentId, u.name)) throw userError_('물품대여는 학생회비 납부자만 이용할 수 있어요. 학생회비 납부자 명단을 확인해 주세요.');
+  if (!anyone && !isPayer_(u.studentId, u.name)) throw userError_('복지물품은 학생회비 납부자만 빌릴 수 있어요. 학생회비 납부자 명단을 확인해 주세요.');
   return { studentId: u.studentId, name: u.name, phone: u.phone, email: u.email };
 }
 
@@ -817,6 +817,7 @@ function apiCatalog_(p) {
     ban: ban ? { until: fmtYmd_(ban.end), reason: ban.reason, kind: ban.kind } : null,
     lateCount: me ? lateCount_(me.studentId, rentals, bans) : 0,
     lateLimit: lateLimit_(), banDays: rentBanDays_(),
+    member: me ? isPayer_(me.studentId, me.name) : false, memberOnly: MEMBER_ONLY_TYPES_,
     mine: me ? mineOf_(me.studentId, rentals) : [],
     items: items.filter(function (it) { return it.status !== ITEM_STATUS.OFF; }).map(function (it) {
       return {
@@ -833,8 +834,11 @@ function apiCatalog_(p) {
  * 빌리기 직전 '물품 상태가 어떤가요?' 창에서 신고한 물품은 이번 대여에서 빠지고 '점검중'이 된다.
  * 신고마다 직전 사용자를 함께 적어 두고, 학생회가 관리자 화면에서 처리한다.
  */
+/* 학생회비 납부자만 빌릴 수 있는 구분. 전공서적은 교육학과 학우 누구나 빌린다 */
+var MEMBER_ONLY_TYPES_ = ['복지물품'];
 function apiRent_(p) {
-  var who = checkPerson_(p, true);
+  var who = checkPerson_(p, true, true);
+  var payer = isPayer_(who.studentId, who.name);
   var itemIds = (p.itemIds || []).map(function (s) { return String(s).trim().toUpperCase(); }).filter(String);
   if (!itemIds.length) throw userError_('빌릴 물품을 골라 주세요.');
   itemIds = itemIds.filter(function (v, i, a) { return a.indexOf(v) === i; });
@@ -867,6 +871,7 @@ function apiRent_(p) {
       var x = byId[id];
       if (!x || x.status === ITEM_STATUS.OFF) throw userError_(id + ' 물품을 찾을 수 없어요.');
       if (x.status !== ITEM_STATUS.OK) throw userError_('방금 다른 사람이 ' + x.name + '(' + id + ')을 빌렸어요.');
+      if (!payer && MEMBER_ONLY_TYPES_.indexOf(x.type) >= 0) throw userError_('복지물품은 학생회비 납부자만 빌릴 수 있어요. 납부했다면 학생회에 문의해 주세요.');
     });
 
     var now = new Date();
@@ -942,13 +947,13 @@ function prevRental_(rentals, itemId) {
 
 /** payload: {token} → 반납 안 한 대여 목록 */
 function apiMine_(p) {
-  var who = checkPerson_(p, false);
+  var who = checkPerson_(p, false, true);
   return mineOf_(who.studentId, readRentals_());
 }
 
 /** payload: {token, rentalIds:[]} → 반납 신청. 물품은 '반납확인중'이 된다. */
 function apiRequestReturn_(p) {
-  var who = checkPerson_(p, false);
+  var who = checkPerson_(p, false, true);
   var ids = (p.rentalIds || []).map(String);
   if (!ids.length) throw userError_('반납할 물품을 골라 주세요.');
   var lock = LockService.getScriptLock();
