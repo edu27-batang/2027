@@ -89,7 +89,9 @@ function createEnv(opts) {
     api: (n, p) => ctx.api(n, p || {}),
     ok(n, p) { const r = ctx.api(n, p || {}); if (!r.ok) throw new Error(n + ' 실패: ' + r.error); return r.data; },
     rows(name) { const sh = sheets[name]; if (!sh) return []; const h = sh.data[0]; return sh.data.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] == null ? '' : r[i]]))); },
-    add(name, obj) { const h = sheets[name].data[0]; sheets[name].data.push(h.map(k => obj[k] == null ? '' : obj[k])); },
+    add(name, obj) { const h = sheets[name].data[0]; sheets[name].data.push(h.map(k => obj[k] == null ? '' : obj[k])); env.handEdit(); },
+    /** 시트를 손으로 고친 것처럼: 서버 캐시가 시간이 지나 만료된 상태를 만든다 */
+    handEdit() { Object.keys(cache).forEach(k => { if (/^pc:/.test(k)) delete cache[k]; }); },
     lastCode() { for (let i = mails.length - 1; i >= 0; i--) { const m = /인증번호 (\d{6})/.exec(mails[i].subject); if (m) return m[1]; } return null; },
     /** 인증번호까지 거쳐 가입시키고 토큰을 돌려준다 */
     signup(sid, name, email) {

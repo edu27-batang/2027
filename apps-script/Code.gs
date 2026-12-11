@@ -192,6 +192,37 @@ function closedGate_(name) {
   return '';
 }
 
+/*
+ * 서버 캐시(V9 속도): 여러 학우가 똑같이 받는 것(공지·캘린더·혜택·자주 묻는 질문)은 시트를 매번 읽지 않고 잠깐 기억해 둔다.
+ * 관리자 화면·앱으로 해당 시트를 고치면 판(dver)이 바뀌어 바로 새로 읽는다. 시트를 손으로 고친 것은 몇 분(TTL) 안에 반영된다.
+ */
+var CACHE_SHEETS_ = ['공지', '일정', '혜택', '자주묻는질문', '월간캘린더', '설정'];
+function dataVer_() {
+  var c = CacheService.getScriptCache(), v = c.get('dver');
+  if (!v) { v = String(Date.now()); c.put('dver', v, 21600); }
+  return v;
+}
+function bumpData_() { try { CacheService.getScriptCache().put('dver', Date.now() + '.' + Math.floor(Math.random() * 1e6), 21600); } catch (e) { } } // 같은 순간에 두 번 고쳐도 판이 바뀌게
+function cached_(key, ttl, fn) {
+  var c = CacheService.getScriptCache(), k = 'pc:' + key + ':' + dataVer_(), hit = c.get(k);
+  if (hit) { try { return JSON.parse(hit); } catch (e) { } }
+  var v = fn(), j = JSON.stringify(v);
+  if (j.length < 95000) { try { c.put(k, j, ttl); } catch (e) { } } // 한 칸에 100KB까지라 넘으면 기억하지 않는다
+  return v;
+}
+
+/**
+ * payload: {token, want:['notices','calendar','links','faq']} — 홈을 연 뒤 화면이 뒤에서 한 번에 미리 받는다(누를 때 기다리지 않게).
+ * 하나가 실패해도 나머지는 보낸다.
+ */
+function apiBundle_(p) {
+  authUser_(p);
+  var want = (p.want || ['notices', 'calendar', 'links', 'faq']).map(String), out = {};
+  var jobs = { notices: function () { return apiNotices_(p); }, calendar: function () { return apiCalendar_(p); }, links: apiLinks_, faq: apiFaq_ };
+  want.forEach(function (k) { if (jobs[k]) { try { out[k] = jobs[k](); } catch (e) { if (e && e.auth) throw e; } } });
+  return out;
+}
+
 /** 화면에서 부르는 단 하나의 입구. 허용한 함수만 실행하고 결과를 {ok, data|error}로 감싼다. */
 function api(name, payload) {
   var routes = {
@@ -200,7 +231,7 @@ function api(name, payload) {
     catalog: apiCatalog_, rent: apiRent_, mine: apiMine_, requestReturn: apiRequestReturn_,
     roomInfo: apiRoomInfo_, roomBook: apiRoomBook_, roomMine: apiRoomMine_, roomCancel: apiRoomCancel_, roomCheckout: apiRoomCheckout_,
     suggest: apiSuggest_, suggestStatus: apiSuggestStatus_, links: apiLinks_, notices: apiNotices_,
-    prefs: apiPrefs_, calendar: apiCalendar_, history: apiHistory_, faq: apiFaq_, noticeRead: apiNoticeRead_,
+    prefs: apiPrefs_, calendar: apiCalendar_, bundle: apiBundle_, history: apiHistory_, faq: apiFaq_, noticeRead: apiNoticeRead_,
     emailCode: apiEmailCode_,
     adminLogin: apiAdminLogin_, adminData: apiAdminData_,
     adminMembers: apiAdminMembers_, adminMemberLogout: apiAdminMemberLogout_, adminMemberDelete: apiAdminMemberDelete_, adminConfirm: apiAdminConfirm_, adminReject: apiAdminReject_,
@@ -266,11 +297,11 @@ function readTable_(name) {
       headers.forEach(function (h) { o[h] = r[col[h] - 1]; });
       return o;
     }),
-    deleteRow: function (row) { delete tableMemo_[name]; sh.deleteRow(row); },
-    set: function (row, h, v) { delete tableMemo_[name]; sh.getRange(row, col[h]).setValue(safeCell_(v)); },
+    deleteRow: function (row) { delete tableMemo_[name]; if (CACHE_SHEETS_.indexOf(name) >= 0) bumpData_(); sh.deleteRow(row); },
+    set: function (row, h, v) { delete tableMemo_[name]; if (CACHE_SHEETS_.indexOf(name) >= 0) bumpData_(); sh.getRange(row, col[h]).setValue(safeCell_(v)); },
     append: function (objs) {
       if (!objs.length) return;
-      delete tableMemo_[name];
+      delete tableMemo_[name]; if (CACHE_SHEETS_.indexOf(name) >= 0) bumpData_();
       var arr = objs.map(function (o) {
         var a = []; for (var k = 0; k < W; k++) a.push('');
         Object.keys(o).forEach(function (h) { if (!col[h]) throw new Error('없는 열: ' + h); a[col[h] - 1] = safeCell_(o[h]); });
@@ -332,6 +363,7 @@ function getSetting_(key) {
   return settingsCache_[key];
 }
 function setSetting_(key, value) {
+  bumpData_();
   var sh = sheet_(SHEET.SETTINGS);
   var keys = sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 1).getValues();
   for (var i = 0; i < keys.length; i++) {
@@ -1977,6 +2009,9 @@ function sortNotices_(list) {
   });
 }
 function visibleNotices_(full) {
+  return cached_('nt' + (full ? 1 : 0), 60, function () { return visibleNoticesNow_(full); }); // 마감 여부가 시간에 따라 바뀌어 1분만 기억
+}
+function visibleNoticesNow_(full) {
   var today = ymd_(new Date());
   return sortNotices_(readNotices_().filter(function (n) { return n.status === NOTICE_STATUS.ON && !isScheduled_(n); })
     .map(function (n) { return publicNotice_(n, today, full); })
@@ -2092,7 +2127,8 @@ function apiAdminNoticeDelete_(p) {
 }
 
 // ───────────────────────── KMU 혜택 ─────────────────────────
-function apiLinks_() {
+function apiLinks_() { return cached_('links', 300, linksNow_); }
+function linksNow_() {
   var groups = [], idx = {};
   readLinks_().forEach(function (l) {
     if (!(l.group in idx)) { idx[l.group] = groups.length; groups.push({ group: l.group, items: [] }); }
@@ -2245,6 +2281,9 @@ function publicEvent_(e) {
 /** payload: {token} → 지난 한 달 ~ 앞으로 반년의 학과 일정 + 마감 있는 공지. 내 반납일·예약은 화면이 홈 정보로 더한다 */
 function apiCalendar_(p) {
   authUser_(p);
+  return cached_('cal' + ymd_(new Date()), 120, calendarNow_);
+}
+function calendarNow_() {
   var from = ymd_(addDays_(new Date(), -40)), to = ymd_(addDays_(new Date(), 200));
   var events = readEvents_().filter(function (e) { return e.on && e.end >= from && e.date <= to; }).map(publicEvent_);
   visibleNotices_(false).forEach(function (n) {
@@ -2422,7 +2461,8 @@ function seedFaq_() {
   }));
 }
 /** 로그인 없이도 볼 수 있다(로그인 화면의 도움말에서도 쓴다) */
-function apiFaq_() {
+function apiFaq_() { return cached_('faq', 300, faqNow_); }
+function faqNow_() {
   return { items: readFaq_().filter(function (x) { return x.on; }).map(function (x) { return { id: x.id, category: x.category, q: x.q, a: x.a }; }),
     contact: String(getSetting_('문의 연락처') || ''), place: location_(), org: orgName_() };
 }
