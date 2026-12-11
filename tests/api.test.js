@@ -343,7 +343,7 @@ console.log('\n■ V9 기능: 열 자동 추가 · 공지 사진/예약 게시/�
     const a = r.notices.live.find(x => x.id === r.id); yes(a.scheduled && a.publishAt === ymd + ' 09:00');
     const row = e.sheets['공지'].data.find(x => x.includes(r.id)), c = e.sheets['공지'].data[0].indexOf('게시시작');
     row[c] = e.ymd(-1) + ' 09:00';
-    yes(e.ok('notices', { token: tok }).list.some(x => x.id === r.id), '게시 시각이 지나면 보인다');
+    e.handEdit(); yes(e.ok('notices', { token: tok }).list.some(x => x.id === r.id), '게시 시각이 지나면 보인다');
   });
   t('게시 시각이 30분 단위가 아니거나 마감보다 늦으면 거절', () => {
     err(e.api('adminNoticeSave', { token: at, category: '학사', title: '이상한 시각', publishAt: e.ymd(2) + ' 09:10' }), /30분/);
@@ -478,6 +478,30 @@ console.log('\n■ 3월 오픈 전 가림막');
   t('설정 줄이 아예 없어도(운영 시트) 기본은 닫힘', () => {
     const e2 = createEnv({ quiet: true }); e2.sheets['설정'].data = e2.sheets['설정'].data.filter(r => !/열기$/.test(r[0]));
     err(e2.api('roomInfo', {}), /3월에 열려요/);
+  });
+}
+
+console.log('\n■ 속도: 서버 캐시 · 묶음 요청');
+{
+  const e = createEnv({ quiet: true });
+  const tok = e.signup('20260002', '이학우', 'b@kookmin.ac.kr'); e.signup('20260001', '김관리', 'admin@kookmin.ac.kr');
+  const at = e.ok('adminLogin', { studentId: '20260001', password: '123456' }).token;
+  e.ok('adminNoticeSave', { token: at, category: '학사', title: '첫 공지' });
+  t('같은 공지 목록은 두 번째부터 시트를 다시 읽지 않는다', () => {
+    e.ok('notices', { token: tok });
+    let reads = 0; const orig = e.ctx.readNotices_; e.ctx.readNotices_ = function () { reads++; return orig.apply(this, arguments); };
+    e.ok('notices', { token: tok }); e.ok('notices', { token: tok }); e.ctx.readNotices_ = orig;
+    eq(reads, 0);
+  });
+  t('관리자가 공지를 고치면 바로 새로 읽는다', () => {
+    e.ok('adminNoticeSave', { token: at, category: '행사', title: '둘째 공지' });
+    yes(e.ok('notices', { token: tok }).list.some(x => x.title === '둘째 공지'));
+  });
+  t('묶음 요청: 공지·캘린더·혜택·자주 묻는 질문을 한 번에 준다', () => {
+    const b = e.ok('bundle', { token: tok });
+    yes(b.notices.list.length === 2 && Array.isArray(b.calendar.events) && Array.isArray(b.links) && b.faq.items.length > 0);
+    eq(Object.keys(e.ok('bundle', { token: tok, want: ['faq'] })), ['faq']);
+    err(e.api('bundle', {}), /로그인/);
   });
 }
 

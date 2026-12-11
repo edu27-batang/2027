@@ -19,6 +19,16 @@ var S = {
   resetTok: null, forgotMail: ''
 };
 
+/*
+ * 속도(V9): 지난번에 받은 공지·캘린더·혜택·자주 묻는 질문·물품 목록을 이 휴대폰에 저장해 두고,
+ * 화면을 열면 저장본을 먼저 보여 준 뒤 뒤에서 새로 받아 바뀐 것만 바꾼다. 받은 시각(At)은 0으로 두어 늘 한 번은 새로 확인한다.
+ * 빌리기·예약처럼 '지금 남아 있는지'가 중요한 일은 누르는 순간 서버가 다시 확인하므로 저장본 때문에 잘못 빌려지지 않는다.
+ */
+var KEEP = { notices: 'ntAt', cal: 'calAt', links: 'linksAt', faq: 'faqAt', cat: 'catAt' };
+function keepCopy(k) { try { store.set('c_' + k, S[k]); } catch (e) { } }
+function restoreKept() { Object.keys(KEEP).forEach(function (k) { var v = store.get('c_' + k); if (v && S[k] == null) { S[k] = v; S[KEEP[k]] = 0; } }); }
+function forgetKept() { try { Object.keys(KEEP).forEach(function (k) { localStorage.removeItem('bth_c_' + k); }); } catch (e) { } }
+
 /* ── 로그인 토큰: '로그인 상태 유지'면 localStorage, 아니면 이 탭에서만(sessionStorage) ── */
 function loadToken() {
   try { return localStorage.getItem('bth_token') || sessionStorage.getItem('bth_token') || ''; } catch (e) { return ''; }
@@ -40,7 +50,8 @@ function clearLogin() {
   S.token = ''; S.me = { studentId: '', name: '', phone: '', email: '', member: false };
   try { ['bth_token', 'bth_user', 'bth_home'].forEach(function (k) { localStorage.removeItem(k); }); sessionStorage.removeItem('bth_token'); } catch (e) { }
   S.home = null; S.cat = null; S.catAt = 0; S.roomMine = null; S.notices = null; S.ntAt = 0;
-  S.hist = null; S.prefs = null; S.cal = null; S.calAt = 0;
+  S.hist = null; S.prefs = null; S.cal = null; S.calAt = 0; S.links = null; S.faq = null;
+  forgetKept();
 }
 /* 서버 호출에 토큰을 붙이고, 로그인이 풀렸으면 로그인 화면으로 */
 var rawCall = call;
@@ -467,7 +478,7 @@ function openNotice(id) { S.ntId = id; go('notice'); }
 function loadNotices(force) {
   if (S.notices && !force && Date.now() - S.ntAt < 60000) return Promise.resolve(S.notices);
   return once('notices', function () { return call('notices'); }).then(function (r) {
-    S.notices = r; S.ntAt = Date.now();
+    S.notices = r; S.ntAt = Date.now(); keepCopy('notices');
     if (S.home) { S.home.notices = r.list.filter(function (n) { return !n.closed; }).map(function (n) { var c = Object.assign({}, n); delete c.content; delete c.link; return c; }); store.set('home', S.home); }
     return r;
   });
@@ -687,9 +698,11 @@ var AFTER = {
     if (S.profileTo) { var t = $('#' + S.profileTo + 'H'); S.profileTo = null; if (t) setTimeout(function () { t.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' }); }, 380); }
   },
   links: function () {
-    (S.links ? Promise.resolve(S.links) : call('links')).then(function (g) {
-      S.links = g;
-      var box = $('#linkBox'); if (box) box.innerHTML = linksHtml(g);
+    var fresh = S.links && Date.now() - (S.linksAt || 0) < 60000;
+    (fresh ? Promise.resolve(S.links) : once('links', function () { return call('links'); })).then(function (g) {
+      var same = JSON.stringify(g) === JSON.stringify(S.links);
+      S.links = g; S.linksAt = Date.now(); keepCopy('links');
+      var box = $('#linkBox'); if (box && (!same || !box.querySelector('.lk'))) box.innerHTML = linksHtml(g);
     }).catch(function (e) { var b = $('#linkBox'); if (b) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
   }
 };
@@ -701,6 +714,26 @@ function once(key, fn) {
 }
 
 /* ── 홈 ── */
+/* 미리 받기(V9 속도): 홈을 받은 뒤, 오래된 것만 한 번의 요청으로 뒤에서 받아 둔다. 눌렀을 때 기다리지 않게 */
+var prefetchAt = 0;
+function prefetch() {
+  if (!S.token || document.hidden || Date.now() - prefetchAt < 60000) return;
+  var stale = function (at, ms) { return !at || Date.now() - at > ms; };
+  var want = [];
+  if (stale(S.ntAt, 60000)) want.push('notices');
+  if (stale(S.calAt, 120000)) want.push('calendar');
+  if (stale(S.linksAt, 300000)) want.push('links');
+  if (stale(S.faqAt, 300000)) want.push('faq');
+  if (!want.length) return;
+  prefetchAt = Date.now();
+  once('bundle', function () { return call('bundle', { want: want }); }).then(function (b) {
+    var now = Date.now();
+    if (b.notices && !inflight.notices) { S.notices = b.notices; S.ntAt = now; keepCopy('notices'); }
+    if (b.calendar && !inflight.cal) { S.cal = b.calendar; S.calAt = now; keepCopy('cal'); }
+    if (b.links) { S.links = b.links; S.linksAt = now; keepCopy('links'); }
+    if (b.faq) { S.faq = b.faq; S.faqAt = now; keepCopy('faq'); }
+  }).catch(function () { prefetchAt = 0; });
+}
 function refreshHome() {
   var start = S.mut;
   return once('home' + start, function () { return call('home', { codes: store.get('codes') || [] }); }).then(function (h) {
@@ -713,6 +746,7 @@ function refreshHome() {
     if (h.token) renewToken(h.token);
     if (h.orgName && h.orgName !== ORG) { ORG = h.orgName; store.set('org', ORG); }
     var keep = Object.assign({}, h); store.set('home', keep);
+    setTimeout(prefetch, 600);
     if (stack[stack.length - 1] !== 'home') return;
     if (wasMember !== S.me.member || (wasGate && wasGate !== String(h.rentOpen) + h.roomOpen)) { noGhost = true; return go('home', false); }
     var fresh = document.createElement('div'); fresh.innerHTML = homeTiles();
@@ -737,7 +771,7 @@ function loadCatalog(force) {
   var start = S.mut;
   return once('catalog' + start, function () { return call('catalog'); }).then(function (c) {
     if (start !== S.mut) return loadCatalog(true); // 가는 동안 빌리기·반납이 있었으면 버리고 다시
-    S.cat = c; S.catAt = Date.now();
+    S.cat = c; S.catAt = Date.now(); keepCopy('cat');
     if (S.home) { S.home.rentMine = c.mine; store.set('home', S.home); }
     return c;
   });
@@ -1385,6 +1419,7 @@ function doLogin(btn) {
 function forgetOtherUser(sid) {
   var last = store.get('lastSid');
   if (!last || last === sid) return;
+  forgetKept();
   try { ['bth_codes', 'bth_seenAns', 'bth_ntSeen'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
 }
 /* 지금 화면을 부드럽게 내보낸 뒤 다음 화면으로 */
@@ -1557,6 +1592,7 @@ function startIntro() {
 /* 시작: 재설정 링크 → (처음이면 인트로) → 로그인 / 저장된 정보로 홈을 바로 그리고 뒤에서 확인 */
 function boot() {
   installBackTrap(sysBack);
+  if (S.token) restoreKept(); // 지난번 저장본부터 보여 준다
   readResetHash(function (t) {
     if (t) { S.resetTok = t; stack = []; return go('reset'); }
     if (!S.token) return window.startIntro && startIntro() ? null : go('login');
@@ -1698,7 +1734,7 @@ function calMove(step) {
 }
 function loadCal(force) {
   if (S.cal && !force && Date.now() - S.calAt < 120000) return Promise.resolve(S.cal);
-  return once('cal', function () { return call('calendar'); }).then(function (r) { S.cal = r; S.calAt = Date.now(); return r; });
+  return once('cal', function () { return call('calendar'); }).then(function (r) { S.cal = r; S.calAt = Date.now(); keepCopy('cal'); return r; });
 }
 
 /* ── 자주 묻는 질문 ── */
@@ -1724,7 +1760,7 @@ function renderHelpFaq(box) {
   var q = box.querySelector('#faq_q'), paint = function () { var b = box.querySelector('#faqBox'); if (b) b.innerHTML = faqHtml(); };
   q.addEventListener('input', function () { S.faqQ = q.value; paint(); });
   if (S.faq && Date.now() - S.faqAt < 600000) return;
-  call('faq').then(function (r) { S.faq = r; S.faqAt = Date.now(); paint(); })
+  call('faq').then(function (r) { S.faq = r; S.faqAt = Date.now(); keepCopy('faq'); paint(); })
     .catch(function (e) { var b = box.querySelector('#faqBox'); if (b && !S.faq) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
 }
 /* ── 사진: 묶음 보기(가로로 넘김) · 크게 보기 ── */
