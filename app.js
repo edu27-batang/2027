@@ -114,7 +114,7 @@ function paintTabs() {
   var un = unreadNotices().length;
   var html = '<div class="in">' + TABS.map(function (t) {
     var n = t[0] === 'notices' ? un : 0;
-    return '<button data-tab="' + t[0] + '"' + (t[0] === tabNow ? ' class="on" aria-current="page"' : '') + ' onclick="goTab(\'' + t[0] + '\')"><span class="tb-i">' + I[t[1]] +
+    return '<button data-tab="' + t[0] + '"' + (t[0] === tabNow ? ' class="on" aria-current="page"' : '') + ' onclick="' + (t[0] === 'cal' ? 'openCal()' : 'goTab(\'' + t[0] + '\')') + '"><span class="tb-i">' + I[t[1]] +
       (n ? '<i>' + (n > 9 ? '9+' : n) + '</i>' : '') + '</span><span>' + t[2] + (n ? '<span class="sr"> 안 읽은 공지 ' + n + '개</span>' : '') + '</span></button>';
   }).join('') + '</div>';
   if (bar.innerHTML !== html) bar.innerHTML = html;
@@ -207,7 +207,7 @@ var VIEWS = {
     return '<div class="home-head">' + logoHw(170, 'home-logo') + '<div class="top-r">' + bellBtn() + helpBtn() + '</div></div>' +
       '<div id="myBox">' + myBox() + '</div>' +
       '<div class="tiles" id="tiles">' + homeTiles() + '</div>' +
-      '<div id="ntBox">' + noticeStrip() + '</div>' + a2hsCard() +
+      a2hsCard() +
       '<p class="foot" id="homeFoot">' + esc(ORG) + '</p>';
   },
 
@@ -471,22 +471,6 @@ function noticeLead() {
   if (!b.length) return '지금 진행 중인 공지가 없어요';
   return '진행 중 ' + b.length + '개' + (today ? ' · 오늘 마감 ' + today + '개' : '');
 }
-/* 홈의 '곧 마감': 3일 안에 마감하거나 중요한 공지 가운데 안 읽은 것부터 두 개 */
-function noticeStrip() {
-  var seen = seenNotices();
-  var pick = noticeBrief().filter(function (n) { return isSoon(n) || (n.important && seen.indexOf(n.id) < 0); })
-    .sort(function (a, b) { // 안 읽은 것 먼저, 그다음 마감이 가까운 순
-      var d = (seen.indexOf(a.id) >= 0) - (seen.indexOf(b.id) >= 0);
-      return d || (hasDue(a) ? a.daysLeft : 99) - (hasDue(b) ? b.daysLeft : 99);
-    }).slice(0, 2);
-  if (!pick.length) return '';
-  return '<div class="h2" style="margin-top:30px">놓치지 마세요</div><div class="quick">' + pick.map(function (n) {
-    var tone = hasDue(n) && n.daysLeft <= 0 ? ' bad' : isSoon(n) ? ' warn' : '';
-    return '<button class="qbar' + tone + '" onclick="openNotice(\'' + jsq(n.id) + '\')"><span class="qi">' + I.horn + '</span>' +
-      '<span class="qt"><b>' + esc(n.title) + '</b><small>' + (n.deadline ? esc(dueText(n)) + '까지' : '상시') + (n.target ? ' · ' + esc(n.target) : '') + '</small></span>' +
-      ddayChip(n) + '<span class="qc" aria-hidden="true">›</span></button>';
-  }).join('') + '</div>';
-}
 function openNotice(id) { S.ntId = id; go('notice'); }
 function loadNotices(force) {
   if (S.notices && !force && Date.now() - S.ntAt < 60000) return Promise.resolve(S.notices);
@@ -688,7 +672,7 @@ var AFTER = {
     if (n) { markNoticeSeen(id); }
     S.viewPhotos = (n && n.photos) || [];
     if (n && n.content !== undefined) return;
-    // 홈의 '놓치지 마세요'에서 바로 왔으면 제목·마감부터 보여 주고 내용은 뒤에서 받는다
+    // 홈의 종(알림)에서 바로 왔으면 제목·마감부터 보여 주고 내용은 뒤에서 받는다
     loadNotices(true).then(function () {
       if (stack[stack.length - 1] !== 'notice' || S.ntId !== id) return;
       var m = findNotice(id), b = $('#ntBody');
@@ -787,7 +771,6 @@ function refreshHome() {
       if (a && b && a.textContent !== b.textContent) a.textContent = b.textContent;
     });
     var box = $('#myBox'); if (box) { var html = myBox(); if (box.innerHTML !== html) { box.innerHTML = html; box.classList.add('pane-in'); } }
-    var nb = $('#ntBox'); if (nb) { var nh = noticeStrip(); if (nb.innerHTML !== nh) { nb.innerHTML = nh; nb.classList.add('pane-in'); } }
     paintBell(); paintTabs();
     var f = $('#homeFoot'); if (f) f.textContent = ORG;
   }).catch(function () { });
@@ -1293,7 +1276,7 @@ function helpSections() {
       '<li>위의 찾기 칸과 분류(학사·행사·장학…)로 필요한 공지를 골라 볼 수 있어요.</li></ol>' +
       '<ul><li><b>중요 공지</b>는 맨 위에, <b>상시 공지</b>는 마감이 없어서 늘 그 아래에 있어요.</li><li><b>진행 중</b>인 공지는 마감이 가까운 순서예요. 오늘 18:00 마감·내일 마감·D-3처럼 표시돼요. 정확한 마감 시각은 공지를 누르면 보여요.</li>' +
       '<li>마감이 지나면 저절로 <b>마감된 공지</b>로 내려가고, 30일 뒤에 목록에서 사라져요.</li>' +
-      '<li>3일 안에 마감하는 공지는 홈의 <b>놓치지 마세요</b>에도 떠요. 오른쪽 위 공유 버튼으로 친구에게 보낼 수 있어요.</li></ul>' },
+      '<li>중요 공지와 3일 안에 마감하는 공지는 읽기 전까지 홈의 <b>종</b>에도 떠요. 오른쪽 위 공유 버튼으로 친구에게 보낼 수 있어요.</li></ul>' },
     { key: 'rent', title: '물품대여', html:
       '<p><b>빌리기</b></p><ol><li>[물품대여]를 열면 바로 목록이 나와요. 빌릴 물품을 골라요. 한 사람이 동시에 ' + maxP + '개까지예요.</li>' +
       '<li><b>물품 상태가 어떤가요?</b> 창에서 물품을 살펴보고 골라요. <b>자리에 없어요</b>나 <b>파손됐어요</b>(어디가 어떻게 파손됐는지 적기)면 그 물품은 빼고 빌리고, 학생회가 확인해요.</li>' +
@@ -1687,7 +1670,9 @@ function openAlerts() {
     if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
     if (e.target.closest('[data-prefs]')) { closeOverlay(m); S.profileTo = 'prefs'; return goTab('profile'); }
     var b = e.target.closest('[data-go]'); if (!b) return;
-    closeOverlay(m); (new Function(b.getAttribute('data-go')))();
+    closeOverlay(m);
+    // "openCal('2026-12-23')" 같은 글자를 이름과 값으로 나눠 부른다(보안 설정이 글자로 된 명령 실행을 막는다)
+    var c = /^(\w+)\((?:'([^']*)')?\)$/.exec(b.getAttribute('data-go')); if (c && typeof window[c[1]] === 'function') window[c[1]](c[2]);
   };
   openOverlay(m, function () { store.set('alSeen', list.map(function (a) { return a.k; }).concat(seen).slice(0, 200)); paintBell(); });
 }
@@ -1698,7 +1683,7 @@ var CAL_KIND = { notice: '공지 마감', rent: '내 반납일', room: '내 예�
 function openCal(day) {
   var d = day || ymdToday();
   S.calDay = d; S.calMonth = d.slice(0, 7);
-  if (stack.length === 1 && stack[0] === 'cal') return paintCal();
+  if (stack.length === 1 && stack[0] === 'cal') { paintCal(); return goTab('cal'); }
   goTab('cal');
 }
 function calItems() {

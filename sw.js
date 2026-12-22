@@ -12,8 +12,8 @@
  *   self.addEventListener('activate', function () { self.registration.unregister(); });
  *   self.addEventListener('fetch', function () { });
  */
-var VERSION = 'v9-f2d0e1bd52';
-var FILES = {'index.html': 'b6de19a489882ad9', 'styles.css': 'f81e2963ea1fd459', 'logos.js': 'a7d24de980d2529c', 'common.js': '550e9f9a710653e1', 'app.js': '7741da1ed15f7247'};
+var VERSION = 'v9-05ab460d19';
+var FILES = {'index.html': 'b6de19a489882ad9', 'styles.css': 'f81e2963ea1fd459', 'logos.js': 'a7d24de980d2529c', 'common.js': '550e9f9a710653e1', 'app.js': '5c33266698df5070'};
 var CACHE = 'bth-' + VERSION;
 var IMAGES = ['config.js', 'offline.html', 'manifest.webmanifest', 'img/taang_sorry.svg', 'img/icon-192.png', 'img/favicon.png', 'img/logo-hwamyeon.webp', 'img/logo-circle.webp'];
 

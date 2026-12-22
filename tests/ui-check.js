@@ -28,11 +28,11 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.fill('#l_id', '20260002'); await pg.fill('#l_pw', '123456'); await pg.click('#loginBtn');
     await pg.waitForSelector('#tiles'); await pg.waitForTimeout(1300);
     ok(await pg.textContent('#tabs .tb-i i') === '6', '아래 메뉴 [공지]에 안 읽은 공지 6개');
-    ok((await pg.locator('#ntBox .qbar').count()) === 2, '홈 [놓치지 마세요]에 곧 마감 공지 2개');
+    ok(!/놓치지 마세요/.test(await pg.textContent('#app')), '홈에 공지를 따로 늘어놓지 않는다(아래 메뉴 [공지]와 종에서 본다)');
     await shot('02-home');
 
     ok((await pg.$$eval('#tabs button', els => els.map(e => e.dataset.tab))).join() === 'home,notices,cal,profile' && await pg.isVisible('#tabs'), '아래 메뉴는 홈·공지·캘린더·내 정보 네 칸');
-    ok(await pg.evaluate(() => { const a = document.querySelector('#myBox'), b = document.querySelector('#tiles'), c = document.querySelector('#ntBox'); return a.compareDocumentPosition(b) & 4 && b.compareDocumentPosition(c) & 4; }) > 0, '홈 순서: 내 대여·예약 → 네 가지 메뉴 → 놓치지 마세요');
+    ok(await pg.evaluate(() => document.querySelector('#myBox').compareDocumentPosition(document.querySelector('#tiles')) & 4) > 0, '홈 순서: 내 대여·예약 → 네 가지 메뉴');
     // 넘김 도중: 새 화면이 고정된 한 장으로 들어오고, 이전 화면 복사본이 아래에 있다
     await pg.click('.tile >> nth=3');
     await pg.waitForTimeout(110);
@@ -73,8 +73,8 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     ok(await pg.locator('.nt.unread').count() === 5, '읽은 공지는 안 읽음 표시가 사라진다');
     await pg.click('#tabs [data-tab=home]'); await pg.waitForTimeout(200);
     ok(await pg.textContent('#tabs .tb-i i') === '5', '아래 메뉴 숫자가 5로 줄었다');
-    await pg.click('#ntBox .qbar >> nth=0'); await settle();
-    ok(await view() === 'notice', '홈 [놓치지 마세요]에서 공지로 바로 간다');
+    await pg.click('#bellBtn'); await pg.click('.al-list [data-go^=openNotice] >> nth=0'); await settle();
+    ok(await view() === 'notice', '홈의 종에서 곧 마감 공지로 바로 간다');
     await pg.click('.top .icon-btn[aria-label="뒤로"]'); await settle();
     ok(await view() === 'home', '거기서 뒤로 가면 홈');
 
@@ -91,6 +91,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.click('.item >> nth=0'); await pg.click('#pickBtn'); await pg.click('#rentBtn'); await pg.waitForSelector('.due'); await settle();
     ok(await view() === 'rented', '물품 빌리기가 끝까지 된다');
     await pg.click('.bottom .btn'); await settle(); ok(await view() === 'home', '확인을 누르면 홈으로');
+    await pg.waitForTimeout(2800); await shot('02e-home-mine');
     await pg.click('#myBox .qbar:has-text("반납하기")'); await settle(); await pg.waitForSelector('#retBtn');
     ok(await view() === 'mine' && /내 대여 1/.test(await pg.textContent('#rentTabs')), '홈 맨 위 [반납하기]로 [내 대여]가 열린다'); await shot('02c-mine');
     await pg.click('#rentTabs button:has-text("빌리기")'); ok(await view() === 'pick', '탭으로 빌리기와 내 대여를 오간다');
@@ -113,6 +114,13 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     const al = await pg.$$eval('.al-list .qbar b', els => els.map(e => e.textContent));
     ok(al.some(t => /내일 · 교육학과 종강 총회/.test(t)), '알림함에 내일 학과 일정이 보인다 (' + al.length + '개)');
     await shot('10-alerts');
+    const went = [], seenWas = await pg.evaluate(() => { const v = localStorage.getItem('bth_ntSeen'); localStorage.removeItem('bth_ntSeen'); noGhost = true; home(); openAlerts(); return v; });
+    for (const k of await pg.$$eval('.al-list [data-go]', els => [...new Set(els.map(e => e.dataset.go.split('(')[0]))])) {
+      await pg.evaluate(() => { noGhost = true; home(); openAlerts(); }); await pg.click('.al-list [data-go^=' + k + '] >> nth=0'); await settle(); went.push(k + '→' + await view());
+    }
+    await pg.evaluate(v => localStorage.setItem('bth_ntSeen', v), seenWas);
+    ok(went.length >= 2 && went.every(x => !/→home$/.test(x)), '알림을 누르면 그 화면으로 간다 (' + went.join(', ') + ')');
+    await pg.evaluate(() => { noGhost = true; home(); openAlerts(); }); await pg.waitForSelector('.al-list');
     await pg.click('.overlay [data-x]'); await pg.waitForTimeout(300);
     ok(await pg.locator('#bellBtn i').count() === 0, '알림함을 한 번 열면 숫자가 사라진다');
     await pg.click('#tabs [data-tab=cal]'); await pg.waitForSelector('.cgrid .cd');
