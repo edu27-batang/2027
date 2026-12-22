@@ -13,7 +13,7 @@
 <?!= include('Logos') ?>
 <?!= include('Common') ?>
 <script>
-/* 바탕화면 학우 화면 (V8): 로그인 · 홈 · 공지 · 물품대여 · 강의실 예약 · 건의 · 혜택
+/* 바탕화면 학우 화면 (V9): 로그인 · 홈 · 공지 · 물품대여 · 강의실 예약 · 건의 · 혜택
  * 원칙: 화면을 넘길 때 서버를 기다리지 않는다. 이미 받은 정보로 먼저 그리고, 새 정보는 뒤에서 받아 조용히 바꾼다. */
 var APP = '바탕화면';
 var ORG = store.get('org') || "교육학과 제45대 학생회 '바탕'";
@@ -23,7 +23,7 @@ var S = {
   mut: 0, homeAt: 0, homeMut: -1, renting: false, // mut: 빌리기·반납·예약처럼 서버 기록을 바꿀 때마다 1씩 올린다(그 전에 출발한 응답은 버린다)
   cat: null, catAt: 0, tab: '전공서적', q: '', picked: [], sel: [], result: null, reports: {},
   // 강의실
-  room: null, group: null, month: null, day: null, range: null, roomMine: null, roomTarget: null, photos: [], roomResult: null,
+  room: null, roomAt: 0, group: null, month: null, day: null, range: null, roomMine: null, roomTarget: null, photos: [], roomResult: null,
   // 건의
   sgCat: null, sgText: '', anon: true, sgResult: null,
   links: null,
@@ -39,9 +39,12 @@ var S = {
  * 화면을 열면 저장본을 먼저 보여 준 뒤 뒤에서 새로 받아 바뀐 것만 바꾼다. 받은 시각(At)은 0으로 두어 늘 한 번은 새로 확인한다.
  * 빌리기·예약처럼 '지금 남아 있는지'가 중요한 일은 누르는 순간 서버가 다시 확인하므로 저장본 때문에 잘못 빌려지지 않는다.
  */
-var KEEP = { notices: 'ntAt', cal: 'calAt', links: 'linksAt', faq: 'faqAt', cat: 'catAt' };
+var KEEP = { notices: 'ntAt', cal: 'calAt', links: 'linksAt', faq: 'faqAt', cat: 'catAt', room: 'roomAt' };
 function keepCopy(k) { try { store.set('c_' + k, S[k]); } catch (e) { } }
-function restoreKept() { Object.keys(KEEP).forEach(function (k) { var v = store.get('c_' + k); if (v && S[k] == null) { S[k] = v; S[KEEP[k]] = 0; } }); }
+function restoreKept() { Object.keys(KEEP).forEach(function (k) { var v = store.get('c_' + k); if (v && S[k] == null) { S[k] = v; S[KEEP[k]] = 0; } });
+  // 강의실은 오늘 받은 것만 쓴다(날짜가 바뀌면 고를 수 있는 날이 달라진다). 지난 시간은 휴대폰 시계로 먼저 막고, 서버가 곧 다시 알려 준다
+  if (S.room) { if (S.room.today !== ymdToday()) S.room = null; else S.room.nowHour = Math.max(S.room.nowHour, new Date().getHours()); }
+}
 function forgetKept() { try { Object.keys(KEEP).forEach(function (k) { localStorage.removeItem('bth_c_' + k); }); } catch (e) { } }
 
 /* ── 로그인 토큰: '로그인 상태 유지'면 localStorage, 아니면 이 탭에서만(sessionStorage) ── */
@@ -93,15 +96,46 @@ var scrollMemo = {};                   // 화면 깊이별 스크롤 위치: 뒤
 var GATE_VIEWS = { rent: 'rent', pick: 'rent', rented: 'rent', mine: 'rent', returned: 'rent', room: 'room', roomForm: 'room', roomDone: 'room', roomMine: 'room', checkout: 'room', checkedOut: 'room' };
 function gateClosed(kind) { var h = S.home; return !!h && (kind === 'rent' ? h.rentOpen === false : h.roomOpen === false); }
 function showSoon(kind) {
-  var name = kind === 'rent' ? '물품대여' : '강의실 예약';
+  var name = kind === 'rent' ? '물품대여는' : '강의실 예약은';
   var m = document.createElement('div'); m.className = 'overlay';
   m.innerHTML = '<div class="sheet soon-sheet" role="dialog" aria-modal="true" aria-labelledby="soonT">' + taang(kind === 'rent' ? 'book' : 'room', 120) +
-    '<b id="soonT">' + name + '는 3월에 열려요</b><p class="lead">정식 오픈 준비 중이에요. 그동안 공지·이달의 캘린더·건의·혜택은 지금 바로 쓸 수 있어요.</p>' +
+    '<b id="soonT">' + name + ' 3월에 열려요</b><p class="lead">정식 오픈 준비 중이에요. 그동안 공지·이달의 캘린더·건의·혜택은 지금 바로 쓸 수 있어요.</p>' +
     '<button class="btn primary" data-x>알겠어요</button></div>';
   m.onclick = function (e) { if (e.target === m || e.target.closest('[data-x]')) closeOverlay(m); };
   openOverlay(m);
 }
+/*
+ * 아래 메뉴(앱처럼 늘 보이는 네 칸). 빌리기·예약·건의처럼 아래에 큰 버튼이 있는 화면에서는 숨긴다.
+ * 메뉴끼리는 넘김 효과 없이 바로 바뀌고, 칸마다 보던 자리를 기억한다. 지금 칸을 한 번 더 누르면 맨 위로 간다.
+ */
+var TABS = [['home', 'home', '홈'], ['notices', 'horn', '공지'], ['cal', 'cal', '캘린더'], ['profile', 'user', '내 정보']];
+var TAB_OF = { home: 'home', notices: 'notices', cal: 'cal', profile: 'profile', links: 'home', sgMine: '' }; // 메뉴가 보이는 화면 → 켜질 칸('' = 들어온 칸 그대로)
+var tabNow = 'home', tabY = {};
+function isTab(view) { return TABS.some(function (t) { return t[0] === view; }); }
+function goTab(view) {
+  var cur = stack.length === 1 && isTab(stack[0]) ? stack[0] : null;
+  if (cur === view) { window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); return; }
+  if (cur) tabY[cur] = window.scrollY || 0;
+  noGhost = true;
+  if (view === 'home') home(); else { stack = []; scrollMemo = {}; go(view); }
+  if (tabY[view]) window.scrollTo(0, tabY[view]);
+}
+function paintTabs() {
+  var v = stack[stack.length - 1], bar = $('#tabs'), on = v in TAB_OF && !!S.token;
+  if (!bar) { bar = document.createElement('nav'); bar.id = 'tabs'; bar.setAttribute('aria-label', '주 메뉴'); document.body.appendChild(bar); }
+  document.body.classList.toggle('has-tabs', on);
+  if (!on) return;
+  tabNow = TAB_OF[v] || (isTab(stack[0]) ? stack[0] : tabNow);
+  var un = unreadNotices().length;
+  var html = '<div class="in">' + TABS.map(function (t) {
+    var n = t[0] === 'notices' ? un : 0;
+    return '<button data-tab="' + t[0] + '"' + (t[0] === tabNow ? ' class="on" aria-current="page"' : '') + ' onclick="' + (t[0] === 'cal' ? 'openCal()' : 'goTab(\'' + t[0] + '\')') + '"><span class="tb-i">' + I[t[1]] +
+      (n ? '<i>' + (n > 9 ? '9+' : n) + '</i>' : '') + '</span><span>' + t[2] + (n ? '<span class="sr"> 안 읽은 공지 ' + n + '개</span>' : '') + '</span></button>';
+  }).join('') + '</div>';
+  if (bar.innerHTML !== html) bar.innerHTML = html;
+}
 function go(view, push) {
+  if (view === 'rent') view = 'pick'; // 물품대여는 바로 목록부터 연다
   var gk = GATE_VIEWS[view];
   if (gk && gateClosed(gk)) {
     while (stack.length > 1 && GATE_VIEWS[stack[stack.length - 1]]) stack.pop(); // 바로 가기가 미리 쌓아 둔 칸은 걷는다
@@ -129,7 +163,7 @@ function go(view, push) {
     setTimeout(settle, NAV_MS.push + 60);
   }
   document.body.classList.toggle('authed', !AUTH_VIEWS[view]);
-  syncFab();
+  syncFab(); paintTabs();
   if (AFTER[view]) AFTER[view]();
   // 뒤로 왔으면 보던 자리로(목록은 AFTER에서 그려지므로 그 뒤에 한 번 더 맞춘다)
   if (mode === 'pop' && scrollMemo[stack.length - 1]) window.scrollTo(0, scrollMemo[stack.length - 1]);
@@ -145,7 +179,7 @@ function sysBack() {
   navFromPop = true; setTimeout(function () { navFromPop = false; }, 0);
   if (stack.length > 1) return back();
   var v = stack[0];
-  if (S.token && v !== 'home') { navBack = true; home(); return true; }
+  if (S.token && v !== 'home') { noGhost = isTab(v); home(); return true; }
   if (!S.token && v && v !== 'login' && v !== 'intro') { stack = []; navBack = true; go('login'); return true; }
   return false;
 }
@@ -155,6 +189,12 @@ function to(view) { go(view); }
 function topbar(title, right) {
   return '<div class="top"><button class="icon-btn" onclick="back()" aria-label="뒤로">' + I.back + '</button>' +
     '<div class="ttl">' + (title || '') + '</div><div class="top-r">' + (right || '') + helpBtn() + '</div></div>';
+}
+/* 첫머리: 큰 제목 하나 + 한 줄 설명 + 탕이. 아래 메뉴에서 바로 연 화면에는 뒤로 화살표가 없다 */
+function phead(title, lead, pose, right, leadId) {
+  return '<div class="top phd">' + (stack.length > 1 ? '<button class="icon-btn" onclick="back()" aria-label="뒤로">' + I.back + '</button>' : '') +
+    '<h1 class="ph-t">' + title + '</h1><div class="top-r">' + (right || '') + helpBtn() + '</div></div>' +
+    (lead == null ? '' : '<div class="ph-l"><p class="lead"' + (leadId ? ' id="' + leadId + '"' : '') + '>' + lead + '</p>' + (pose ? taang(pose, 72) : '') + '</div>');
 }
 /* 홈 타일 이름: '물품대여 화면'처럼 끝의 '화면'을 은은하게 */
 function hw(name) { return esc(name) + ' <span class="hl">화면</span>'; }
@@ -179,31 +219,19 @@ function ruleNote(c, late) {
 var VIEWS = {
   /* ───────── 홈 ───────── */
   home: function () {
-    var member = S.me.member;
-    return '<div class="home-head">' + logoHw(444, 'home-logo') +
-      '<div class="home-sub">' + noticeFab() + '<span class="grow"></span>' + bellBtn() + helpBtn() +
-      '<button class="me-chip" onclick="go(\'profile\')" aria-label="내 정보">' + esc(S.me.name) + '님 ' + I.chev + '</button></div></div>' +
-      '<div class="tiles" id="tiles">' + homeTiles() + '</div>' + homeMore() +
-      '<div id="ntBox">' + noticeStrip() + '</div>' +
-      '<div id="myBox">' + myBox() + '</div>' + a2hsCard() +
+    return '<div class="home-head">' + logoHw(170, 'home-logo') + '<div class="top-r">' + bellBtn() + helpBtn() + '</div></div>' +
+      '<div id="myBox">' + myBox() + '</div>' +
+      '<div class="tiles" id="tiles">' + homeTiles() + '</div>' +
+      a2hsCard() +
       '<p class="foot" id="homeFoot">' + esc(ORG) + '</p>';
   },
 
   /* ───────── 물품대여 ───────── */
-  rent: function () {
-    return topbar('물품대여') +
-      hero('빌릴까요, 반납할까요?', esc(rentLead(S.cat || S.home)), 'book', 'rentLead') +
-      '<div class="stack">' +
-      '<button class="big" id="bigBorrow" onclick="startBorrow()"><span class="ico g">' + I.book + '</span><div class="grow"><b>빌리기</b><span id="borrowSub">' + esc(borrowSub()) + '</span></div>' + I.chev + '</button>' +
-      '<button class="big" id="bigReturn" onclick="openReturn()"><span class="ico">' + I.ret + '</span><div class="grow"><b>반납하기</b><span id="returnSub">' + esc(returnSub()) + '</span></div>' + I.chev + '</button>' +
-      '</div><div id="rentNote">' + (S.cat ? rentNoteHtml(S.cat) : '') + '</div>';
-  },
   pick: function () {
-    return topbar('빌리기') +
-      '<h1 class="title">무엇을 빌릴까요?</h1>' +
-      '<div class="seg" role="tablist" id="seg"></div>' +
+    return rentHead('pick') + '<div id="rentNote">' + rentNoteHtml(S.cat) + '</div>' +
+      '<div class="chips" role="tablist" aria-label="물품 구분" id="seg"></div>' +
       '<label class="search">' + I.search + '<input id="q" type="search" placeholder="이름이나 번호로 찾기" autocomplete="off" aria-label="물품 찾기" value="' + esc(S.q) + '"></label>' +
-      '<div id="items">' + skel(3) + '</div>' +
+      '<div id="items">' + skel(4) + '</div><div id="rentRule">' + rentRuleHtml(S.cat) + '</div>' +
       bottom('<button class="btn primary" id="pickBtn" disabled onclick="openCheck()">골라 주세요</button>');
   },
   rented: function () {
@@ -230,17 +258,17 @@ var VIEWS = {
   },
   mine: function () {
     var list = rentMine();
-    if (list === null) return topbar('반납하기') + '<h1 class="title">무엇을 돌려놓았나요?</h1><div id="mineBox">' + skel(2) + '</div>';
+    if (list === null) return rentHead('mine') + '<div id="mineBox">' + skel(2) + '</div>';
     var open = list.filter(function (r) { return r.status === '대여중'; });
     var waiting = list.filter(function (r) { return r.status !== '대여중'; });
-    var html = topbar('반납하기');
+    var html = rentHead('mine');
     if (!list.length) {
-      return html + '<div class="done">' + taang('thinking', 150) + '<h1 class="title" style="margin-top:14px">빌린 물품이 없어요</h1></div>' +
-        bottom('<button class="btn soft" onclick="home()">처음으로</button>');
+      return html + '<div class="done">' + taang('thinking', 150) + '<h2 class="title" style="margin-top:14px">빌린 물품이 없어요</h2></div>' +
+        bottom('<button class="btn soft" onclick="rentTab(\'pick\')">물품 보러 가기</button>');
     }
     var loc = (S.cat && S.cat.location) || (S.home && S.home.location) || '';
-    html += '<h1 class="title">무엇을 돌려놓았나요?</h1><p class="lead">' + esc(loc ? loc + '에 돌려놓고 골라 주세요' : '제자리에 돌려놓고 골라 주세요') + '</p>';
     if (open.length) {
+      html += '<div class="h2">반납하려면 ' + esc(loc ? loc + '에' : '제자리에') + ' 돌려놓고 골라 주세요</div>';
       html += '<div class="list">' + open.map(function (r) {
         var on = S.sel.indexOf(r.rid) >= 0;
         var chip = r.overdue ? '<span class="chip bad">' + r.daysLate + '일 지남</span>' : '<span class="chip ' + (r.dueRel ? 'warn' : 'mute') + '">' + esc(dueShort(r)) + '</span>';
@@ -255,7 +283,7 @@ var VIEWS = {
     }
     html += open.length
       ? bottom('<button class="btn primary" id="retBtn" ' + (S.sel.length ? '' : 'disabled') + ' onclick="submitReturn(this)">' + (S.sel.length ? '제자리에 돌려놓았어요' : '골라 주세요') + '</button>')
-      : bottom('<button class="btn soft" onclick="home()">처음으로</button>');
+      : bottom('<button class="btn soft" onclick="rentTab(\'pick\')">물품 보러 가기</button>');
     return html;
   },
   returned: function () {
@@ -266,9 +294,7 @@ var VIEWS = {
 
   /* ───────── 강의실 예약 ───────── */
   room: function () {
-    return topbar('강의실 예약', '<button class="pill-btn" onclick="openRoomMine(this)">' + I.list + '내 예약</button>') +
-      '<div class="hero"><div class="grow"><h1 class="title" id="roomTitle">' + esc((S.room && S.room.room) || (S.home && S.home.roomName) || '북악관 1005호') + '</h1>' +
-      '<p class="lead" id="roomLead" style="margin-bottom:14px">' + esc(S.room ? roomLeadText(S.room) : ' ') + '</p></div>' + taang('room', 104) + '</div>' +
+    return phead('강의실 예약', esc(roomLeadText(S.room)), 'room', '<button class="pill-btn" onclick="openRoomMine(this)">' + I.list + '내 예약</button>', 'roomLead') +
       '<div class="h2" style="margin-top:4px">몇 명이 쓰나요?</div><div class="seg group" id="groupSeg"></div>' +
       '<div class="row" style="justify-content:space-between;margin-top:18px"><div class="months" id="months"></div></div>' +
       '<p class="hint" id="openNote" style="margin-top:8px"></p>' +
@@ -305,13 +331,12 @@ var VIEWS = {
   },
   roomMine: function () {
     var list = S.roomMine;
-    var html = topbar('내 예약');
-    if (list === null) return html + '<h1 class="title">' + esc(S.me.name) + '님의 예약</h1><div id="rmBox">' + skel(2) + '</div>';
+    var html = phead('내 예약', '최근 2주와 앞으로의 예약');
+    if (list === null) return html + '<div id="rmBox">' + skel(2) + '</div>';
     if (!list.length) {
-      return html + '<div class="done">' + taang('thinking', 150) + '<h1 class="title" style="margin-top:14px">예약이 없어요</h1><p class="lead">최근 2주와 앞으로의 예약이 보여요</p></div>' +
+      return html + '<div class="done">' + taang('thinking', 150) + '<h2 class="title" style="margin-top:14px">예약이 없어요</h2></div>' +
         bottom('<button class="btn primary" onclick="stack=[\'home\'];go(\'room\')">예약하러 가기</button>');
     }
-    html += '<h1 class="title">' + esc(S.me.name) + '님의 예약</h1><p class="lead">최근 2주와 앞으로의 예약</p>';
     html += list.map(function (r) {
       var acts = '';
       if (r.canCheckout) acts += '<button class="btn primary" onclick="openCheckout(\'' + jsq(r.rid) + '\')">' + I.cam.replace('<svg', '<svg width="20" height="20"') + ' 퇴실 사진 올리기</button>';
@@ -346,8 +371,7 @@ var VIEWS = {
   suggest: function () {
     var cats = [['해 주세요', '~해 주세요'], ['불편해요', '~이 불편해요'], ['기능 추가', '~기능을 넣어 주세요'], ['버그 신고', '~이 안 돼요'], ['기타', '그 밖의 이야기']];
     var mineN = (store.get('codes') || []).length;
-    return topbar('건의', '<button class="pill-btn" onclick="go(\'sgMine\')">' + (mineN ? I.list + '내 건의 ' + mineN : I.search + '찾기') + '</button>') +
-      hero('무엇이든 적어 주세요', '학생회만 읽어요', 'letter') +
+    return phead('건의', '학생회만 읽어요', 'letter', '<button class="pill-btn" onclick="go(\'sgMine\')">' + (mineN ? I.list + '내 건의 ' + mineN : I.search + '찾기') + '</button>') +
       '<div class="h2" style="margin-top:6px">어떤 건의인가요?</div>' +
       '<div class="cats">' + cats.map(function (c) {
         return '<button class="cat' + (S.sgCat === c[0] ? ' on' : '') + '" onclick="pickCat(\'' + c[0] + '\', this)"><b>' + c[0] + '</b><small>' + c[1] + '</small></button>';
@@ -370,8 +394,7 @@ var VIEWS = {
       bottom('<button class="btn primary" onclick="home()">확인</button>');
   },
   sgMine: function () {
-    return topbar('내 건의') +
-      hero('학생회 답변', '접수번호로 확인해요', 'thinking') +
+    return phead('내 건의', '학생회 답변을 접수번호로 확인해요', 'thinking') +
       '<div class="row"><label class="search grow" style="margin-top:0">' + I.search + '<input id="sg_find" maxlength="8" placeholder="접수번호 6자리" aria-label="접수번호" autocomplete="off" style="text-transform:uppercase"></label>' +
       '<button class="btn sm primary" style="height:48px" onclick="findCode(this)">찾기</button></div>' +
       '<div id="sgList">' + skel(1) + '</div>';
@@ -379,8 +402,7 @@ var VIEWS = {
 
   /* ───────── 공지 ───────── */
   notices: function () {
-    return topbar('공지') +
-      hero('학과 공지', esc(noticeLead()), 'guide', 'ntLead') +
+    return phead('공지', esc(noticeLead()), 'guide', '', 'ntLead') +
       '<label class="search" style="margin-top:0">' + I.search + '<input id="nt_q" type="search" placeholder="제목·내용·대상으로 찾기" autocomplete="off" aria-label="공지 찾기" value="' + esc(S.ntQ) + '"></label>' +
       '<div class="chips" id="ntChips" role="tablist" aria-label="분류"></div>' +
       '<div id="ntList">' + (noticeList() ? '' : skel(4)) + '</div>';
@@ -405,7 +427,7 @@ var VIEWS = {
   /* ───────── 이달의 캘린더 ───────── */
   cal: function () {
     if (!S.calMonth) { S.calDay = ymdToday(); S.calMonth = S.calDay.slice(0, 7); }
-    return topbar('이달의 캘린더') +
+    return phead('이달의 캘린더') +
       '<div class="cal-head"><button class="icon-btn" aria-label="이전 달" onclick="calMove(-1)">' + I.left + '</button><b id="calTitle" class="grow" aria-live="polite"></b>' +
       '<button class="btn sm soft" onclick="openCal()">오늘</button><button class="icon-btn" aria-label="다음 달" onclick="calMove(1)">' + I.right + '</button></div>' +
       '<div class="card calc"><div id="calGrid"></div>' + calLegend(true) + '</div>' +
@@ -413,8 +435,7 @@ var VIEWS = {
   },
   /* ───────── 혜택 ───────── */
   links: function () {
-    return topbar('혜택') +
-      hero('자주 찾는 곳, 한 번에', '국민대 시스템과 대학생 혜택', 'point') +
+    return phead('혜택', '국민대 시스템과 대학생 혜택', 'point') +
       '<div id="linkBox">' + (S.links ? linksHtml(S.links) : skel(3)) + '</div>';
   }
 };
@@ -435,7 +456,7 @@ function homeTiles() {
 }
 /* ── 공지 ──
  * 홈에는 진행 중인 공지의 제목·마감만(S.home.notices) 실려 오고, 공지 화면을 열면 내용까지 한 번에 받는다(S.notices).
- * 읽은 공지는 이 휴대폰에 기억해 두고(ntSeen), 안 읽은 수를 홈의 동그라미에 보여 준다. */
+ * 읽은 공지는 이 휴대폰에 기억해 두고(ntSeen), 안 읽은 수를 아래 메뉴 [공지]에 보여 준다. */
 function noticeList() { return S.notices ? S.notices.list : null; }
 function noticeBrief() { return (noticeList() || (S.home && S.home.notices) || []).filter(function (n) { return !n.closed; }); }
 function findNotice(id) {
@@ -464,30 +485,6 @@ function noticeLead() {
   if (!noticeList() && !b.length) return ' ';
   if (!b.length) return '지금 진행 중인 공지가 없어요';
   return '진행 중 ' + b.length + '개' + (today ? ' · 오늘 마감 ' + today + '개' : '');
-}
-/* 홈의 공지 동그라미: 안 읽은 수(빨간 숫자)와 한 줄 요약 */
-function noticeFab() {
-  var b = noticeBrief(), unread = unreadNotices().length, soon = b.filter(isSoon).length;
-  var sub = unread ? '새 공지 ' + unread + '개' : soon ? '곧 마감 ' + soon + '개' : b.length ? '진행 중 ' + b.length + '개' : '학과 소식';
-  return '<button class="nfab' + (unread ? ' new' : '') + '" id="nfab" onclick="go(\'notices\')" aria-label="공지 · ' + sub + '">' +
-    '<span class="nfab-c">' + I.horn + (unread ? '<i class="nfab-n">' + (unread > 9 ? '9+' : unread) + '</i>' : '') + '</span>' +
-    '<span class="nfab-t"><b>공지</b><small>' + sub + '</small></span></button>';
-}
-/* 홈의 '곧 마감': 3일 안에 마감하거나 중요한 공지 가운데 안 읽은 것부터 두 개 */
-function noticeStrip() {
-  var seen = seenNotices();
-  var pick = noticeBrief().filter(function (n) { return isSoon(n) || (n.important && seen.indexOf(n.id) < 0); })
-    .sort(function (a, b) { // 안 읽은 것 먼저, 그다음 마감이 가까운 순
-      var d = (seen.indexOf(a.id) >= 0) - (seen.indexOf(b.id) >= 0);
-      return d || (hasDue(a) ? a.daysLeft : 99) - (hasDue(b) ? b.daysLeft : 99);
-    }).slice(0, 2);
-  if (!pick.length) return '';
-  return '<div class="h2" style="margin-top:30px">놓치지 마세요</div><div class="quick">' + pick.map(function (n) {
-    var tone = hasDue(n) && n.daysLeft <= 0 ? ' bad' : isSoon(n) ? ' warn' : '';
-    return '<button class="qbar' + tone + '" onclick="openNotice(\'' + jsq(n.id) + '\')"><span class="qi">' + I.horn + '</span>' +
-      '<span class="qt"><b>' + esc(n.title) + '</b><small>' + (n.deadline ? esc(dueText(n)) + '까지' : '상시') + (n.target ? ' · ' + esc(n.target) : '') + '</small></span>' +
-      ddayChip(n) + '<span class="qc" aria-hidden="true">›</span></button>';
-  }).join('') + '</div>';
 }
 function openNotice(id) { S.ntId = id; go('notice'); }
 function loadNotices(force) {
@@ -520,7 +517,7 @@ function renderNotices() {
     return '<button role="tab" aria-selected="' + (S.ntCat === c) + '" class="' + (S.ntCat === c ? 'on' : '') + '" onclick="setNoticeCat(\'' + c + '\')">' + c + (n ? ' <i>' + n + '</i>' : '') + '</button>';
   }).join('') : '';
   var hit = list.filter(noticeMatches), seen = seenNotices(), searching = !!S.ntQ.trim();
-  if (!list.length) { box.innerHTML = '<div class="done" style="padding-top:28px">' + taang('thinking', 150) + '<h2 class="title" style="font-size:22px;margin-top:10px">아직 올라온 공지가 없어요</h2><p class="lead">새 공지가 올라오면 홈의 공지 동그라미에 숫자가 떠요</p></div>'; return; }
+  if (!list.length) { box.innerHTML = '<div class="done" style="padding-top:28px">' + taang('thinking', 150) + '<h2 class="title" style="font-size:22px;margin-top:10px">아직 올라온 공지가 없어요</h2><p class="lead">새 공지가 올라오면 아래 메뉴의 공지에 숫자가 떠요</p></div>'; return; }
   if (!hit.length) {
     box.innerHTML = '<div class="card" style="margin-top:14px">' + oops(searching ? '"' + S.ntQ.trim() + '"에 맞는 공지가 없어요' : S.ntCat + ' 공지가 없어요', 'thinking') +
       '<button class="btn sm soft" style="margin:0 auto 6px" onclick="clearNoticeFilter()">전체 공지 보기</button></div>'; return;
@@ -585,16 +582,27 @@ function myBox() {
       ? bar('openRoomMineFromHome', I.cam, '퇴실 사진 올리기', '강의실 사용이 끝나면 사진을 올려 주세요', '<span class="chip warn">퇴실</span>', 'warn')
       : bar('openRoomMineFromHome', I.door, '내 예약', esc(r0.dateLabel + ' ' + r0.time) + (rooms.length > 1 ? ' 외 ' + (rooms.length - 1) + '건' : ''), '');
   }
-  return rows ? '<div class="h2" style="margin-top:30px">' + esc(S.me.name) + '님의 이용</div><div class="quick">' + rows + '</div>' : '';
+  return rows ? '<div class="h2" style="margin-top:14px">' + esc(S.me.name) + '님의 이용</div><div class="quick">' + rows + '</div>' : '';
 }
 /* 홈 화면에 추가 안내: 처음 한 번, 닫으면 다시 안 뜬다. 이미 앱으로 열었으면 안 뜬다. */
 var installEvt = null;
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
 window.addEventListener('appinstalled', function () { installEvt = null; closeA2hs(); });
-/* 서비스 워커: 안드로이드에서 [추가]가 설치 창을 바로 띄우는 조건이고, 인터넷이 끊겼을 때 안내 화면을 보여 준다.
- * Apps Script 화면(iframe) 안에서는 쓰지 않는다. 화면 파일은 항상 새로 받으므로 배포 후 옛 화면이 남지 않는다. */
+/* 서비스 워커: 화면 파일을 휴대폰에 저장해 두고 바로 연다(sw.js). 새 버전은 뒤에서 받아 다음에 열 때 쓴다.
+ * 앱을 닫지 않고 오래 두는 학우도 있어서, 다시 돌아왔을 때 새 버전이 와 있고 아무것도 하던 중이 아니면 조용히 새로 연다.
+ * Apps Script 화면(iframe) 안에서는 쓰지 않는다. */
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !(window.google && google.script)) {
-  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); });
+  window.addEventListener('load', function () {
+    var had = !!navigator.serviceWorker.controller, fresh = false, checkedAt = Date.now(), leftAt = 0;
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (had) fresh = true; had = true; });
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) { leftAt = Date.now(); return; }
+        if (fresh && Date.now() - leftAt > 60000 && stack.length === 1 && stack[0] in { home: 1, notices: 1, cal: 1 } && !OVERLAYS.length) return location.reload();
+        if (Date.now() - checkedAt > 3600000) { checkedAt = Date.now(); reg.update().catch(function () { }); }
+      });
+    }).catch(function () { });
+  });
 }
 function isStandalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
 function a2hsCard() {
@@ -624,14 +632,11 @@ function addToHome() {
 
 var AFTER = {
   home: function () { if (Date.now() - S.homeAt > 15000 || S.homeMut !== S.mut) refreshHome(); },
-  rent: function () {
-    loadCatalog(catStale()).then(paintRent).catch(function (e) { var n = $('#rentNote'); if (n) n.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
-  },
   pick: function () {
     var q = $('#q');
     q.addEventListener('input', function () { S.q = q.value; renderItems(); });
     if (S.cat) { renderSeg(); renderItems(); }
-    if (!S.cat || catStale()) loadCatalog(true).then(function () { renderSeg(); renderItems(); }).catch(function (e) { var b = $('#items'); if (b) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
+    if (!S.cat || catStale()) loadCatalog(true).then(paintRent).catch(function (e) { var b = $('#items'); if (b) b.innerHTML = '<div class="card">' + oops(e.message) + '</div>'; });
   },
   mine: function () {
     var before = JSON.stringify(rentMine()), had = rentMine() !== null;
@@ -679,10 +684,10 @@ var AFTER = {
   notice: function () {
     var id = S.ntId, n = findNotice(id);
     if (n && seenNotices().indexOf(id) < 0 && /^N/.test(id)) call('noticeRead', { id: id }).catch(function () { }); // 관리자 화면의 '읽음 N명'
-    if (n) markNoticeSeen(id);
+    if (n) { markNoticeSeen(id); }
     S.viewPhotos = (n && n.photos) || [];
     if (n && n.content !== undefined) return;
-    // 홈의 '놓치지 마세요'에서 바로 왔으면 제목·마감부터 보여 주고 내용은 뒤에서 받는다
+    // 홈의 종(알림)에서 바로 왔으면 제목·마감부터 보여 주고 내용은 뒤에서 받는다
     loadNotices(true).then(function () {
       if (stack[stack.length - 1] !== 'notice' || S.ntId !== id) return;
       var m = findNotice(id), b = $('#ntBody');
@@ -739,8 +744,19 @@ function prefetch() {
   if (stale(S.calAt, 120000)) want.push('calendar');
   if (stale(S.linksAt, 300000)) want.push('links');
   if (stale(S.faqAt, 300000)) want.push('faq');
-  if (!want.length) return;
+  // 물품·강의실은 따로(동시에) 받는다: 양이 많아도 공지가 늦어지지 않게. 가림막이 닫혀 있으면 받지 않는다
+  var use = [], start = S.mut;
+  if (!gateClosed('rent') && stale(S.catAt, 120000)) use.push('catalog');
+  if (!gateClosed('room') && stale(S.roomAt, 120000)) use.push('room');
+  if (!want.length && !use.length) return;
   prefetchAt = Date.now();
+  if (use.length) once('bundleUse', function () { return call('bundle', { want: use }); }).then(function (b) {
+    if (start !== S.mut) return; // 가는 동안 빌리기·예약이 있었으면 버린다
+    var v = stack[stack.length - 1];
+    if (b.catalog && v !== 'pick' && v !== 'mine') takeCatalog(b.catalog);
+    if (b.room && v !== 'room' && v !== 'roomForm') { S.room = b.room; S.roomAt = Date.now(); keepCopy('room'); }
+  }).catch(function () { });
+  if (!want.length) return;
   once('bundle', function () { return call('bundle', { want: want }); }).then(function (b) {
     var now = Date.now();
     if (b.notices && !inflight.notices) { S.notices = b.notices; S.ntAt = now; keepCopy('notices'); }
@@ -770,13 +786,11 @@ function refreshHome() {
       if (a && b && a.textContent !== b.textContent) a.textContent = b.textContent;
     });
     var box = $('#myBox'); if (box) { var html = myBox(); if (box.innerHTML !== html) { box.innerHTML = html; box.classList.add('pane-in'); } }
-    var fab = $('#nfab'); if (fab) { var fh = noticeFab(); if (fab.outerHTML !== fh) fab.outerHTML = fh; }
-    var nb = $('#ntBox'); if (nb) { var nh = noticeStrip(); if (nb.innerHTML !== nh) { nb.innerHTML = nh; nb.classList.add('pane-in'); } }
-    paintBell();
+    paintBell(); paintTabs();
     var f = $('#homeFoot'); if (f) f.textContent = ORG;
   }).catch(function () { });
 }
-function openMineFromHome() { stack = ['home', 'rent']; presetSel(); go('mine'); }
+function openMineFromHome() { stack = ['home']; presetSel(); go('mine'); }
 function openRoomMineFromHome() { stack = ['home', 'room']; S.roomMine = (S.home && S.home.roomMine) || null; go('roomMine'); }
 
 /* ── 물품대여 ── */
@@ -786,52 +800,56 @@ function loadCatalog(force) {
   var start = S.mut;
   return once('catalog' + start, function () { return call('catalog'); }).then(function (c) {
     if (start !== S.mut) return loadCatalog(true); // 가는 동안 빌리기·반납이 있었으면 버리고 다시
-    S.cat = c; S.catAt = Date.now(); keepCopy('cat');
-    if (S.home) { S.home.rentMine = c.mine; store.set('home', S.home); }
-    return c;
+    return takeCatalog(c);
   });
+}
+function takeCatalog(c) {
+  S.cat = c; S.catAt = Date.now(); keepCopy('cat');
+  if (S.home) { S.home.rentMine = c.mine; store.set('home', S.home); }
+  return c;
 }
 function rentLead(c) {
   if (!c) return ' ';
   var loc = c.location, max = c.maxPerPerson;
   return (loc ? loc + ' · ' : '') + '한 사람 ' + (max || 3) + '개까지';
 }
-function borrowSub() {
-  if (S.cat) return '빌릴 수 있는 물품 ' + S.cat.items.filter(function (it) { return it.available; }).length + '개';
-  return S.home && S.home.itemsAvailable != null ? '빌릴 수 있는 물품 ' + S.home.itemsAvailable + '개' : '번호를 보고 골라요';
-}
 function rentMine() { return S.cat ? S.cat.mine : (S.home && S.home.rentMine) || null; }
-function returnSub() {
-  var m = rentMine(); if (m === null) return '제자리에 돌려놓은 뒤';
-  var out = m.filter(function (r) { return r.status === '대여중'; });
-  if (!m.length) return '빌린 물품이 없어요';
-  if (!out.length) return '학생회가 반납을 확인하고 있어요';
-  var late = out.filter(function (r) { return r.overdue; }).length;
-  return late ? '반납 기한이 지난 물품 ' + late + '개' : '빌린 물품 ' + out.length + '개 · ' + dueShort(out[0]);
+/* 물품대여 첫머리: 제목 하나와 [빌리기 | 내 대여] */
+function rentHead(on) {
+  var m = rentMine() || [];
+  var tab = function (v, label) { return '<button role="tab" aria-selected="' + (on === v) + '" class="' + (on === v ? 'on' : '') + '" onclick="rentTab(\'' + v + '\')">' + label + '</button>'; };
+  return phead('물품대여', esc(rentLead(S.cat || S.home)), 'book', '', 'rentLead') +
+    '<div class="seg rent-tabs" role="tablist" aria-label="물품대여" id="rentTabs">' + tab('pick', '빌리기') + tab('mine', '내 대여' + (m.length ? ' ' + m.length : '')) + '</div>';
 }
+function rentTab(v) {
+  if (stack[stack.length - 1] === v) return;
+  if (v === 'mine') presetSel();
+  stack.pop(); if (!stack.length) stack = ['home'];
+  noGhost = true; go(v);
+}
+/* 위쪽 알림: 지금 정지 중이거나 이번 학기에 연체가 있을 때만. 보통 때 규칙은 목록 아래에 한 줄로 둔다 */
 function rentNoteHtml(c) {
+  if (!c) return '';
   if (c.ban) return '<div class="note bad"><b class="mk">!</b><div><b>' + esc(c.ban.until) + '까지 물품 대여가 정지돼 있어요</b><br>사유: ' + esc(c.ban.reason) + '<br>반납은 그대로 할 수 있어요.</div></div>';
-  return ruleNote(c, c.lateCount);
+  return c.lateCount ? ruleNote(c, c.lateCount) : '';
 }
-/* 물품대여 화면: 받은 정보로 글자만 바꾼다(화면을 다시 그리지 않는다) */
+function rentRuleHtml(c) {
+  return !c || c.ban || c.lateCount ? '' : '<p class="foot rule-foot">이번 학기 연체 ' + c.lateLimit + '회, 또는 분실·파손이 확인되면 ' + c.banDays + '일 동안 대여가 정지돼요</p>';
+}
+/* 새로 받은 물품 정보로 바뀐 곳만 고친다(찾는 글자를 치는 중이어도 그대로) */
 function paintRent(c) {
-  if (stack[stack.length - 1] !== 'rent') return;
-  var set = function (id, t) { var el = $('#' + id); if (el && el.textContent !== t) el.textContent = t; };
-  set('rentLead', rentLead(c)); set('borrowSub', borrowSub()); set('returnSub', returnSub());
-  var n = $('#rentNote'), html = rentNoteHtml(c);
-  if (n && n.innerHTML !== html) { n.innerHTML = html; n.classList.add('pane-in'); }
-  var b = $('#bigBorrow'); if (b) b.classList.toggle('off', !!c.ban);
-}
-function startBorrow() {
-  if (S.cat && S.cat.ban) { toast(S.cat.ban.until + '까지 물품 대여가 정지돼 있어요'); return; }
-  S.picked = []; S.reports = {}; go('pick');
+  if (stack[stack.length - 1] !== 'pick') return;
+  var l = $('#rentLead'); if (l) l.textContent = rentLead(c);
+  var set = function (id, html) { var n = $(id); if (n && n.innerHTML !== html) n.innerHTML = html; };
+  set('#rentNote', rentNoteHtml(c)); set('#rentRule', rentRuleHtml(c));
+  var t = $('#rentTabs button:last-child'); if (t) t.textContent = '내 대여' + (c.mine && c.mine.length ? ' ' + c.mine.length : '');
+  renderSeg(); renderItems();
 }
 function presetSel() {
   S.sel = [];
   var m = rentMine() || [], open = m.filter(function (r) { return r.status === '대여중'; });
   if (open.length === 1) S.sel = [open[0].rid];
 }
-function openReturn() { presetSel(); go('mine'); }
 function pickedItems() {
   if (!S.cat) return [];
   return S.picked.map(function (id) { return S.cat.items.filter(function (it) { return it.id === id; })[0]; }).filter(Boolean);
@@ -877,6 +895,7 @@ function renderItems() {
   btn.textContent = S.picked.length ? S.picked.length + '개 빌리기' : '골라 주세요';
 }
 function togglePick(id) {
+  if (S.cat && S.cat.ban) { toast(S.cat.ban.until + '까지 물품 대여가 정지돼 있어요'); return; }
   var i = S.picked.indexOf(id);
   if (i >= 0) { S.picked.splice(i, 1); delete S.reports[id]; }
   else {
@@ -938,7 +957,7 @@ function submitRent(btn) {
       toast('어느 부분이 어떻게 파손됐는지 알려 주세요'); var t = $('#ckd_' + id); if (t) t.focus(); return;
     }
   }
-  busy(btn, true); S.renting = true; S.mut++;
+  busy(btn, true, '처리하고 있어요'); S.renting = true; S.mut++;
   var reports = S.picked.filter(function (id) { return S.reports[id]; }).map(function (id) {
     return { itemId: id, kind: S.reports[id].kind, detail: S.reports[id].detail || '' };
   });
@@ -964,7 +983,7 @@ function toggleSel(rid, el) {
   b.textContent = S.sel.length ? '제자리에 돌려놓았어요' : '골라 주세요';
 }
 function submitReturn(btn) {
-  busy(btn, true); S.mut++;
+  busy(btn, true, '반납하고 있어요'); S.mut++;
   call('requestReturn', { rentalIds: S.sel })
     .then(function (r) {
       S.mut++;
@@ -998,11 +1017,14 @@ function freeCount(date) {
   for (var h = r.start; h < r.end; h++) if (!t[h] && !hourPassed(date, h)) n++;
   return { free: n, total: total };
 }
-function roomLeadText(r) { return '1시간 단위 · ' + hh(r.start) + '~' + hh(r.end) + (r.weekend ? '' : ' · 평일만'); }
+function roomLeadText(r) {
+  if (!r) return (S.home && S.home.roomName) || '북악관 1005호';
+  return r.room + ' · 1시간 단위 · ' + hh(r.start) + '~' + hh(r.end) + (r.weekend ? '' : ' · 평일만');
+}
 function loadRoom(silent) {
   return once('roomInfo', function () { return call('roomInfo'); }).then(function (r) {
     var prev = S.room && JSON.stringify(S.room.booked) + S.room.nowHour + S.room.until;
-    S.room = r;
+    S.room = r; S.roomAt = Date.now(); keepCopy('room');
     if (!S.month) S.month = r.today.slice(0, 7);
     if (S.day && (S.day < r.today || S.day > r.until)) { S.day = null; S.range = null; }
     if (S.range && S.day) {
@@ -1011,8 +1033,7 @@ function loadRoom(silent) {
       if (clash) { S.range = null; toast('고른 시간이 방금 예약됐어요. 다시 골라 주세요'); }
     }
     if (!$('#cal')) return;
-    $('#roomTitle').textContent = r.room;
-    $('#roomLead').textContent = roomLeadText(r);
+    if ($('#roomLead')) $('#roomLead').textContent = roomLeadText(r);
     if (silent && prev === JSON.stringify(r.booked) + r.nowHour + r.until) return; // 바뀐 게 없으면 다시 그리지 않는다
     renderGroup(); renderRoom();
   });
@@ -1109,7 +1130,7 @@ function submitRoom(btn) {
   if (!two && !(people >= 1)) { toast('사용 인원을 적어 주세요'); return $('#k_people').focus(); }
   if (!two && people < min3) { toast('2명이면 앞 화면에서 [2명]을 골라 주세요'); return $('#k_people').focus(); }
   if (people > cap) { toast('이 강의실은 ' + cap + '명까지 쓸 수 있어요'); return $('#k_people').focus(); }
-  busy(btn, true); S.mut++;
+  busy(btn, true, '예약하고 있어요'); S.mut++;
   call('roomBook', { date: S.day, start: S.range.start, end: S.range.end, people: people, purpose: $('#k_purpose').value.trim() })
     .then(function (r) { S.roomResult = r; S.range = null; S.roomMine = null; stack = []; go('roomDone'); loadRoom(true).catch(function () { }); })
     .catch(function (e) {
@@ -1173,7 +1194,7 @@ function addPhotos(input) {
 }
 function dropPhoto(i) { S.photos.splice(i, 1); paintPhotos(); }
 function submitCheckout(btn) {
-  busy(btn, true); S.mut++;
+  busy(btn, true, '사진을 올리고 있어요'); S.mut++;
   call('roomCheckout', { rid: S.roomTarget.rid, photos: S.photos })
     .then(function () { S.photos = []; S.roomMine = null; stack = []; go('checkedOut'); })
     .catch(function (e) { busy(btn, false); toast(e.message); });
@@ -1262,21 +1283,21 @@ function helpSections() {
       '<p>교육학과 학우를 위한 한 화면이에요. 과방·강의실에 붙은 QR 하나로 다섯 가지를 할 수 있어요.</p>' +
       '<ul><li><b>공지</b> 학과 공지를 마감 순서로 한눈에 보기</li><li><b>물품대여</b> 전공서적·복지물품 빌리고 반납하기</li><li><b>강의실 예약</b> ' + esc(room) + ' 시간 단위 예약</li>' +
       '<li><b>건의</b> 학생회에 건의하기(익명 가능)</li><li><b>혜택</b> 학교 시스템·대학생 혜택 바로가기(찾아가는 안내 사진 포함)</li></ul>' +
-      '<p>그 밖에 홈의 <b>종</b>(오늘 챙길 알림: 반납·예약·답변·곧 마감 공지·학과 일정), <b>이달의 캘린더</b>(인스타 \'이달의 캘린더\'와 같은 학과 일정 + 공지 마감·내 반납일·내 예약)가 있어요. 이 창 위의 <b>[자주 묻는 질문]</b> 탭도 함께 봐 주세요.</p>' +
+      '<p>그 밖에 홈 오른쪽 위의 <b>종</b>(오늘 챙길 알림: 반납·예약·답변·곧 마감 공지·학과 일정), 아래 메뉴의 <b>캘린더</b>(인스타 \'이달의 캘린더\'와 같은 학과 일정 + 공지 마감·내 반납일·내 예약)가 있어요. 이 창 위의 <b>[자주 묻는 질문]</b> 탭도 함께 봐 주세요.</p>' +
       '<div class="tip">전공서적은 누구나, 복지물품은 학생회비 납부자만 빌릴 수 있어요. 납부했는데 복지물품이 잠겨 있으면 학생회에 문의해 주세요.</div>' },
     { key: 'notices', title: '공지', html:
-      '<ol><li>홈 왼쪽 위 <b>공지 동그라미</b>를 눌러요. 빨간 숫자는 아직 안 읽은 공지 수예요.</li>' +
+      '<ol><li>아래 메뉴의 <b>공지</b>를 눌러요. 빨간 숫자는 아직 안 읽은 공지 수예요.</li>' +
       '<li>목록에는 <b>제목</b>과 <b>마감</b>만 보여요. 눌러서 마감 기한·대상·자세한 내용을 봐요.</li>' +
       '<li>위의 찾기 칸과 분류(학사·행사·장학…)로 필요한 공지를 골라 볼 수 있어요.</li></ol>' +
       '<ul><li><b>중요 공지</b>는 맨 위에, <b>상시 공지</b>는 마감이 없어서 늘 그 아래에 있어요.</li><li><b>진행 중</b>인 공지는 마감이 가까운 순서예요. 오늘 18:00 마감·내일 마감·D-3처럼 표시돼요. 정확한 마감 시각은 공지를 누르면 보여요.</li>' +
       '<li>마감이 지나면 저절로 <b>마감된 공지</b>로 내려가고, 30일 뒤에 목록에서 사라져요.</li>' +
-      '<li>3일 안에 마감하는 공지는 홈의 <b>놓치지 마세요</b>에도 떠요. 오른쪽 위 공유 버튼으로 친구에게 보낼 수 있어요.</li></ul>' },
+      '<li>중요 공지와 3일 안에 마감하는 공지는 읽기 전까지 홈의 <b>종</b>에도 떠요. 오른쪽 위 공유 버튼으로 친구에게 보낼 수 있어요.</li></ul>' },
     { key: 'rent', title: '물품대여', html:
-      '<p><b>빌리기</b></p><ol><li>[빌리기]에서 물품을 골라요. 한 사람이 동시에 ' + maxP + '개까지예요.</li>' +
+      '<p><b>빌리기</b></p><ol><li>[물품대여]를 열면 바로 목록이 나와요. 빌릴 물품을 골라요. 한 사람이 동시에 ' + maxP + '개까지예요.</li>' +
       '<li><b>물품 상태가 어떤가요?</b> 창에서 물품을 살펴보고 골라요. <b>자리에 없어요</b>나 <b>파손됐어요</b>(어디가 어떻게 파손됐는지 적기)면 그 물품은 빼고 빌리고, 학생회가 확인해요.</li>' +
       '<li>[빌릴게요]를 누르면 끝. 물품에 붙은 번호(B-001, W-001)가 화면과 같은지 보고 가져가요.</li></ol>' +
       '<p><b>반납 기한</b></p><ul><li>물품마다 달라요: <b>당일 반납</b>(그날 23:59), <b>익일 반납</b>(다음 날 23:59), 전공서적은 보통 <b>' + days + '일</b>.</li><li>목록에서 물품 이름 아래에 적혀 있어요. 빌리면 메일로도 와요.</li></ul>' +
-      '<p><b>반납하기</b></p><ol><li>물품을 ' + esc(loc) + '에 돌려놓아요.</li><li>[반납하기] → 돌려놓은 물품을 골라 [제자리에 돌려놓았어요].</li><li>학생회가 확인하면 메일이 와요.</li></ol>' +
+      '<p><b>반납하기</b></p><ol><li>물품을 ' + esc(loc) + '에 돌려놓아요.</li><li>[물품대여] 위쪽의 <b>[내 대여]</b>(또는 홈 맨 위 [반납하기]) → 돌려놓은 물품을 골라 [제자리에 돌려놓았어요].</li><li>학생회가 확인하면 메일이 와요.</li></ol>' +
       '<p><b>대여 정지</b></p><ul><li>이번 학기 연체 횟수가 <b>' + lim + '회</b>가 되면 ' + bd + '일 동안 빌릴 수 없어요. 학기가 바뀌거나 정지가 끝나면 0회부터 다시 세요.</li>' +
       '<li>분실하거나, 내가 쓴 뒤 파손·분실 신고가 들어와 학생회가 확인하면 ' + bd + '일 동안 빌릴 수 없어요.</li><li>정지 중에도 반납은 할 수 있어요.</li></ul>' },
     { key: 'room', title: '강의실 예약', html:
@@ -1295,13 +1316,13 @@ function helpSections() {
       '<li><b>학교 이메일 인증</b>: @kookmin.ac.kr 주소를 적고 [인증번호 받기]를 누르면 6자리 숫자가 메일로 와요. 10분 안에 적어 주세요.</li>' +
       '<li><b>다음부터는 학번과 비밀번호</b>만 넣으면 돼요.</li><li><b>로그인 상태 유지</b>를 켜 두면 다시 묻지 않아요. 반년 넘게 앱을 열지 않으면 보안을 위해 다시 로그인해요.</li></ol>' +
       '<p><b>비밀번호를 잊었다면</b> 로그인 화면의 [비밀번호를 잊었어요] → 가입한 이메일로 온 버튼을 30분 안에 눌러 새로 정해요.</p>' +
-      '<p>홈 오른쪽 위 <b>내 이름</b>을 누르면 이용 기록(지난 대여·강의실), 알림 설정(반납·예약 전날 메일), 연락처 수정, 로그아웃이 있어요. 이메일을 바꾸면 새 주소로 인증번호를 받아요.</p>' +
+      '<p>아래 메뉴의 <b>내 정보</b>에 이용 기록(지난 대여·강의실), 알림 설정(반납·예약 전날 메일), 연락처 수정, 로그아웃이 있어요. 이메일을 바꾸면 새 주소로 인증번호를 받아요.</p>' +
       '<p><b>회원 탈퇴</b>는 [내 정보] 맨 아래에서 바로 할 수 있어요(빌린 물품을 반납한 뒤). <b>내가 가입하지 않았는데 이미 가입한 학번</b>이라고 나오면 학생회에 알려 주세요.</p>' }
   ];
 }
 function pad(n) { return (n < 10 ? '0' : '') + n; }
 
-var VIEW_NAME = { home: '홈', rent: '물품대여', pick: '물품 고르기', rented: '대여 완료', mine: '반납 고르기', returned: '반납 완료',
+var VIEW_NAME = { home: '홈', rent: '물품대여', pick: '물품대여', rented: '대여 완료', mine: '내 대여', returned: '반납 완료',
   room: '강의실 예약', roomForm: '예약 정보 입력', roomDone: '예약 완료', roomMine: '내 예약', checkout: '퇴실 사진', checkedOut: '퇴실 완료',
   suggest: '건의', sgDone: '건의 완료', sgMine: '내 건의', links: '혜택', notices: '공지 목록', notice: '공지 내용', cal: '이달의 캘린더',
   intro: '인트로', login: '로그인', signup: '회원가입', forgot: '비밀번호 찾기', forgotSent: '재설정 메일 보냄', reset: '비밀번호 다시 정하기', resetDone: '비밀번호 변경 완료', profile: '내 정보' };
@@ -1377,8 +1398,7 @@ Object.assign(VIEWS, {
   },
   profile: function () {
     var m = S.me;
-    return topbar('내 정보') +
-      hero(esc(m.name) + '님', esc(m.studentId) + ' · ' + (m.member ? '학생회비 납부자' : '학생회비 미납부'), m.member ? 'hello' : 'default') +
+    return phead(esc(m.name) + '님', esc(m.studentId) + ' · ' + (m.member ? '학생회비 납부자' : '학생회비 미납부'), m.member ? 'hello' : 'default') +
       '<div class="h2" id="histH">이용 기록</div><div id="histBox">' + historyHtml() + '</div>' +
       '<button class="qbar" style="margin-top:10px" onclick="go(\'sgMine\')"><span class="qi">' + I.chat + '</span><span class="qt"><b>내 건의</b><small>보낸 건의와 학생회 답변</small></span><span class="qc" aria-hidden="true">›</span></button>' +
       '<div class="h2" id="prefsH" style="margin-top:28px">알림 설정</div><div id="prefBox">' + prefsHtml() + '</div>' +
@@ -1612,7 +1632,7 @@ function boot() {
     if (t) { S.resetTok = t; stack = []; return go('reset'); }
     if (!S.token) return window.startIntro && startIntro() ? null : go('login');
     var jump = /^#go-(notices|cal|room|rent)$/.exec(location.hash || '');
-    if (jump && S.me && S.me.studentId) { clearHash(); stack = ['home']; if (jump[1] === 'cal') return openCal(); return go(jump[1]); } // 앱 아이콘 길게 누르기 메뉴
+    if (jump && S.me && S.me.studentId) { clearHash(); if (jump[1] === 'cal') return openCal(); if (jump[1] === 'notices') return goTab('notices'); stack = ['home']; return go(jump[1]); } // 앱 아이콘 길게 누르기 메뉴
     if (S.me && S.me.studentId) return go('home'); // AFTER.home이 뒤에서 새 정보를 받는다
     $('#app').innerHTML = '<div class="done" style="padding-top:120px">' + taang('loading', 150) + '</div>';
     refreshHome().then(function () { if (S.token) go('home'); });
@@ -1663,25 +1683,23 @@ function openAlerts() {
     '<p class="foot" style="margin-top:14px">반납·예약 하루 전에는 메일로도 알려 드려요. <button class="linkish" style="display:inline" data-prefs>알림 설정</button></p></div>';
   m.onclick = function (e) {
     if (e.target === m || e.target.closest('[data-x]')) return closeOverlay(m);
-    if (e.target.closest('[data-prefs]')) { closeOverlay(m); S.profileTo = 'prefs'; return go('profile'); }
+    if (e.target.closest('[data-prefs]')) { closeOverlay(m); S.profileTo = 'prefs'; return goTab('profile'); }
     var b = e.target.closest('[data-go]'); if (!b) return;
-    closeOverlay(m); (new Function(b.getAttribute('data-go')))();
+    closeOverlay(m);
+    // "openCal('2026-12-23')" 같은 글자를 이름과 값으로 나눠 부른다(보안 설정이 글자로 된 명령 실행을 막는다)
+    var c = /^(\w+)\((?:'([^']*)')?\)$/.exec(b.getAttribute('data-go')); if (c && typeof window[c[1]] === 'function') window[c[1]](c[2]);
   };
   openOverlay(m, function () { store.set('alSeen', list.map(function (a) { return a.k; }).concat(seen).slice(0, 200)); paintBell(); });
 }
 function paintBell() { var b = $('#bellBtn'); if (b) b.outerHTML = bellBtn(); }
-
-/* ── 홈의 작은 바로 가기: 이달의 캘린더 (자주 묻는 질문은 '?' 안의 탭) ── */
-function homeMore() {
-  return '<div class="more-row one"><button class="more-btn" onclick="openCal()">' + I.cal + '<span>이달의 캘린더</span></button></div>';
-}
 
 /* ── 이달의 캘린더: 인스타그램 '이달의 캘린더'와 같은 학과 일정(색 막대) + 앱에서만 보이는 것(공지 마감·내 반납일·내 예약, 회색 점) ── */
 var CAL_KIND = { notice: '공지 마감', rent: '내 반납일', room: '내 예약' };
 function openCal(day) {
   var d = day || ymdToday();
   S.calDay = d; S.calMonth = d.slice(0, 7);
-  go('cal');
+  if (stack.length === 1 && stack[0] === 'cal') { paintCal(); return goTab('cal'); }
+  goTab('cal');
 }
 function calItems() {
   var h = S.home || {}, list = [];

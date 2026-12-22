@@ -128,7 +128,7 @@ var SECTIONS = {
     var emptyMsg = { live: '진행 중인 공지가 없어요. [새 공지 쓰기]로 올려 보세요', closed: '마감된 공지가 없어요', hidden: '내린 공지가 없어요' }[tab];
     return '<button class="btn primary" style="margin-top:14px" onclick="openNoticeForm()">' + I.plus.replace('<svg', '<svg width="20" height="20"') + ' 새 공지 쓰기</button>' +
       stats([{ key: 'live', label: '진행 중', n: N.live.length }, { key: 'closed', label: '마감', n: N.closed.length }, { key: 'hidden', label: '내린 공지', n: N.hidden.length }]) +
-      (tab === 'live' && soon ? '<p class="hint" style="margin-top:10px">3일 안에 마감하는 공지가 ' + soon + '개 있어요. 학우 홈의 [놓치지 마세요]에 보여요.</p>' : '') +
+      (tab === 'live' && soon ? '<p class="hint" style="margin-top:10px">3일 안에 마감하는 공지가 ' + soon + '개 있어요. 아직 안 읽은 학우에게는 홈의 종(알림)에도 떠요.</p>' : '') +
       '<div id="pane">' + (list.length ? list.map(function (n) { return noticeCard(n, tab); }).join('') : empty(emptyMsg)) + '</div>' +
       '<p class="foot">마감일이 지나면 저절로 [마감]으로 내려가고, 30일 뒤 학우 화면에서 사라져요. 마감일을 비우면 [상시] 공지예요. 시트 [공지]에서 직접 고쳐도 돼요</p>';
   },
@@ -553,7 +553,7 @@ function openNoticeForm(id) {
     '<div class="field"><label for="nfPub"><span>게시 시각 (선택) · 비워 두면 바로 게시돼요</span></label><div class="due-row"><input id="nfPub" type="date" min="' + min + '" value="' + esc(v.pubDate || '') + '" aria-label="게시 날짜">' +
     '<select id="nfPubTime" aria-label="게시 시각">' + timeOptions(v.pubTime || '09:00').replace(/<option value="23:59"[^>]*>[^<]*<\/option>/, '') + '</select></div>' +
     (v.pubDate ? '<button type="button" class="btn sm soft" id="nfPubNow" style="margin-top:8px">바로 게시하기로 바꾸기</button>' : '') + '</div>' +
-    '<button type="button" class="agree' + (v.important ? ' on' : '') + '" id="nfImp" aria-pressed="' + !!v.important + '"><span class="check">' + I.check + '</span><div><b>중요 공지로 올리기</b><small>목록 맨 위에 올라가고, 학우 홈의 [놓치지 마세요]에 보여요</small></div></button>' +
+    '<button type="button" class="agree' + (v.important ? ' on' : '') + '" id="nfImp" aria-pressed="' + !!v.important + '"><span class="check">' + I.check + '</span><div><b>중요 공지로 올리기</b><small>목록 맨 위에 올라가고, 안 읽은 학우의 홈 종(알림)에도 떠요</small></div></button>' +
     '<button class="btn primary" id="nfSave" style="margin-top:16px">' + (n ? '고친 내용 저장하기' : '공지 올리기') + '</button></div>';
   var read = function () {
     var on = m.querySelector('#nfCat .on');
@@ -762,9 +762,9 @@ function adminHelp() {
     { key: 'notices', title: '공지', html: '<ul><li><b>새 공지 쓰기</b>: 분류·제목·마감일·대상·자세한 내용·링크를 적어 올려요. 학우 목록에는 <b>제목과 마감</b>만 보이고, 누르면 나머지가 보여요.</li>' +
       '<li><b>마감 날짜와 시각</b>(30분 단위, 기본은 그날 23:59)이 지나면 저절로 [마감]으로 내려가요. 30일 뒤에는 학우 화면에서 사라지고 시트에는 남아요.</li>' +
       '<li>마감일을 비우면(<b>상시</b>) 늘 위쪽에 고정돼요. 과방 수칙처럼 계속 보여야 하는 안내에 써요.</li>' +
-      '<li><b>중요</b>로 올리면 목록 맨 위에 올라가고 학우 홈의 [놓치지 마세요]에 보여요. 3일 안에 마감하는 공지도 거기에 보여요.</li>' +
+      '<li><b>중요</b>로 올리면 목록 맨 위에 올라가고, 안 읽은 학우의 홈 종(알림)에도 떠요. 3일 안에 마감하는 공지도 종에 떠요.</li>' +
       '<li><b>내리기</b>는 학우 화면에서만 숨겨요(다시 게시 가능). <b>지우기</b>는 시트에서 줄을 지워요.</li>' +
-      '<li>학우 홈의 공지 동그라미에는 학우가 아직 안 읽은 공지 수가 떠요.</li>' +
+      '<li>학우 화면 아래 메뉴의 [공지]에는 학우가 아직 안 읽은 공지 수가 떠요.</li>' +
       '<li><b>사진</b>: 포스터·안내문을 6장까지 붙일 수 있어요. 학우는 눌러서 크게 봐요.</li>' +
       '<li><b>게시 시각</b>: 정해 두면 그때까지 학우에게 안 보이고 [예약 게시]로 기다려요(30분 단위).</li>' +
       '<li>공지 카드의 <b>읽음 N/전체명</b>은 앱에서 그 공지를 연 학우 수예요.</li></ul>' },
