@@ -218,7 +218,9 @@ function cached_(key, ttl, fn) {
 function apiBundle_(p) {
   authUser_(p);
   var want = (p.want || ['notices', 'calendar', 'links', 'faq']).map(String), out = {};
-  var jobs = { notices: function () { return apiNotices_(p); }, calendar: function () { return apiCalendar_(p); }, links: apiLinks_, faq: apiFaq_ };
+  var jobs = { notices: function () { return apiNotices_(p); }, calendar: function () { return apiCalendar_(p); }, links: apiLinks_, faq: apiFaq_,
+    // 3월 가림막이 닫혀 있으면 묶음으로도 주지 않는다
+    catalog: function () { return closedGate_('catalog') ? undefined : apiCatalog_(p); }, room: function () { return closedGate_('roomInfo') ? undefined : apiRoomInfo_(); } };
   want.forEach(function (k) { if (jobs[k]) { try { out[k] = jobs[k](); } catch (e) { if (e && e.auth) throw e; } } });
   return out;
 }

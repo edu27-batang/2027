@@ -544,6 +544,12 @@ console.log('\n■ 속도: 서버 캐시 · 묶음 요청');
     yes(b.notices.list.length === 2 && Array.isArray(b.calendar.events) && Array.isArray(b.links) && b.faq.items.length > 0);
     eq(Object.keys(e.ok('bundle', { token: tok, want: ['faq'] })), ['faq']);
     err(e.api('bundle', {}), /로그인/);
+    const u = e.ok('bundle', { token: tok, want: ['catalog', 'room'] });
+    yes(Array.isArray(u.catalog.items) && u.room.room && Array.isArray(u.room.booked), '물품·강의실도 미리 받는다');
+  });
+  t('가림막이 닫혀 있으면 묶음으로도 물품·강의실을 주지 않는다', () => {
+    const x = createEnv({ quiet: true, settings: { '물품대여 열기': '', '강의실 예약 열기': '' } }), k = x.signup('20260001', '김관리', 'admin@kookmin.ac.kr');
+    const u = x.ok('bundle', { token: k, want: ['catalog', 'room'] }); yes(!u.catalog && !u.room);
   });
 }
 
@@ -554,6 +560,7 @@ console.log('\n■ 화면 파일 짝 맞춤');
   [['Index.html', 'app.js', '<script>', '</script>'], ['Admin.html', 'admin.js', '<script>', '</script>'], ['Common.html', 'common.js', '<script>', '</script>'], ['Styles.html', 'styles.css', '<style>', '</style>']].forEach(j => {
     t('apps-script/' + j[0] + ' 안의 내용이 ' + j[1] + '와 같다', () => yes(inner(j[0], j[2], j[3]) === fs.readFileSync(path.join(R, j[1]), 'utf8').replace(/\n+$/, ''), '다르면 node tests/sync-apps-script.js 를 돌려 주세요'));
   });
+  t('sw.js의 화면 파일 지문이 지금 파일과 같다(다르면 학우에게 옛 화면이 남는다)', () => { try { require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'sync-apps-script.js'), '--check'], { stdio: 'pipe' }); } catch (e) { throw new Error('node tests/sync-apps-script.js 를 돌려 주세요'); } });
   t('루트 화면 스크립트에 문법 오류가 없다', () => ['app.js', 'admin.js', 'common.js', 'sw.js'].forEach(f => new Function(fs.readFileSync(path.join(R, f), 'utf8'))));
 }
 

@@ -26,19 +26,23 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     ok(await pg.evaluate(() => !!document.querySelector('.login .login-card')), '로그인 카드가 로그인 화면 안에 있다');
     await shot('01-login');
     await pg.fill('#l_id', '20260002'); await pg.fill('#l_pw', '123456'); await pg.click('#loginBtn');
-    await pg.waitForSelector('#nfab'); await pg.waitForTimeout(1300);
-    ok(await pg.textContent('.nfab-n') === '6', '홈 공지 동그라미에 안 읽은 공지 6개');
+    await pg.waitForSelector('#tiles'); await pg.waitForTimeout(1300);
+    ok(await pg.textContent('#tabs .tb-i i') === '6', '아래 메뉴 [공지]에 안 읽은 공지 6개');
     ok((await pg.locator('#ntBox .qbar').count()) === 2, '홈 [놓치지 마세요]에 곧 마감 공지 2개');
     await shot('02-home');
 
+    ok((await pg.$$eval('#tabs button', els => els.map(e => e.dataset.tab))).join() === 'home,notices,cal,profile' && await pg.isVisible('#tabs'), '아래 메뉴는 홈·공지·캘린더·내 정보 네 칸');
+    ok(await pg.evaluate(() => { const a = document.querySelector('#myBox'), b = document.querySelector('#tiles'), c = document.querySelector('#ntBox'); return a.compareDocumentPosition(b) & 4 && b.compareDocumentPosition(c) & 4; }) > 0, '홈 순서: 내 대여·예약 → 네 가지 메뉴 → 놓치지 마세요');
     // 넘김 도중: 새 화면이 고정된 한 장으로 들어오고, 이전 화면 복사본이 아래에 있다
-    await pg.click('#nfab');
+    await pg.click('.tile >> nth=3');
     await pg.waitForTimeout(110);
     const mid = await pg.evaluate(() => { const l = document.querySelector('.fade.nav-push'), g = document.querySelector('#navGhost.push'); return { layer: !!l, ghost: !!g, x: l ? l.getBoundingClientRect().left : null, op: l ? getComputedStyle(l).opacity : null }; });
     ok(mid.layer && mid.ghost && mid.x > 0 && mid.op === '1', '앞으로 넘길 때 새 화면이 불투명한 채 오른쪽에서 들어온다 (x=' + Math.round(mid.x) + ')');
     await shot('03-push-mid');
     await settle();
-    ok(await view() === 'notices' && await pg.evaluate(() => getComputedStyle(document.querySelector('#app > .fade')).position === 'static'), '넘김이 끝나면 보통 화면으로 돌아온다');
+    ok(await view() === 'links' && await pg.evaluate(() => getComputedStyle(document.querySelector('#app > .fade')).position === 'static'), '넘김이 끝나면 보통 화면으로 돌아온다');
+    await pg.click('#tabs [data-tab=notices]');
+    ok(await view() === 'notices' && await pg.evaluate(() => !document.getElementById('navGhost') && !document.querySelector('.top [aria-label="뒤로"]')), '아래 메뉴는 넘김 효과 없이 바로 바뀌고, 뒤로 화살표가 없다');
     await pg.waitForSelector('.nt');
     const titles = await pg.$$eval('.nt .nt-t', els => els.map(e => e.textContent.replace(' (안 읽음)', '').trim()));
     ok(titles[0] === '교육학과 가을 MT 참가 신청', '중요 공지가 맨 위');
@@ -67,8 +71,8 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await shot('07-pop-mid'); await settle();
     ok(y0 > 50 && Math.abs(await pg.evaluate(() => window.scrollY) - y0) < 4, '뒤로 오면 보던 스크롤 자리로 돌아온다');
     ok(await pg.locator('.nt.unread').count() === 5, '읽은 공지는 안 읽음 표시가 사라진다');
-    await pg.click('.top .icon-btn[aria-label="뒤로"]'); await settle(); await pg.waitForTimeout(200);
-    ok(await pg.textContent('.nfab-n') === '5', '홈 동그라미 숫자가 5로 줄었다');
+    await pg.click('#tabs [data-tab=home]'); await pg.waitForTimeout(200);
+    ok(await pg.textContent('#tabs .tb-i i') === '5', '아래 메뉴 숫자가 5로 줄었다');
     await pg.click('#ntBox .qbar >> nth=0'); await settle();
     ok(await view() === 'notice', '홈 [놓치지 마세요]에서 공지로 바로 간다');
     await pg.click('.top .icon-btn[aria-label="뒤로"]'); await settle();
@@ -80,11 +84,28 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     ok(bb === 0, '넘김 도중에도 하단 버튼이 바닥에 붙어 있다'); await settle();
     await pg.evaluate(() => home()); await settle();
     // 기존 흐름: 빌리기
-    await pg.click('.tile >> nth=0'); await settle(); await pg.click('#bigBorrow'); await settle(); await pg.waitForSelector('.item');
+    await pg.click('.tile >> nth=0'); await settle(); await pg.waitForSelector('.item');
+    ok(await view() === 'pick' && await pg.locator('#rentTabs button').count() === 2 && !(await pg.isVisible('#tabs')), '물품대여를 누르면 바로 목록이 열리고, 위에 [빌리기 | 내 대여], 아래 메뉴는 숨는다');
+    await shot('02b-rent');
+
     await pg.click('.item >> nth=0'); await pg.click('#pickBtn'); await pg.click('#rentBtn'); await pg.waitForSelector('.due'); await settle();
     ok(await view() === 'rented', '물품 빌리기가 끝까지 된다');
     await pg.click('.bottom .btn'); await settle(); ok(await view() === 'home', '확인을 누르면 홈으로');
+    await pg.click('#myBox .qbar:has-text("반납하기")'); await settle(); await pg.waitForSelector('#retBtn');
+    ok(await view() === 'mine' && /내 대여 1/.test(await pg.textContent('#rentTabs')), '홈 맨 위 [반납하기]로 [내 대여]가 열린다'); await shot('02c-mine');
+    await pg.click('#rentTabs button:has-text("빌리기")'); ok(await view() === 'pick', '탭으로 빌리기와 내 대여를 오간다');
+    await pg.click('.top [aria-label="뒤로"]'); await settle(); ok(await view() === 'home', '탭을 오간 뒤에도 뒤로 한 번이면 홈');
+    // 버튼은 누르는 즉시 바뀌고, 완료는 서버가 답한 뒤에만
+    await pg.evaluate(() => { stack = ['home']; go('mine'); }); await settle(); if (await pg.isDisabled('#retBtn')) await pg.click('.item');
+    const inst = await pg.evaluate(() => { const b = document.querySelector('#retBtn'); b.click(); return b.textContent + '/' + stack[stack.length - 1]; });
+    ok(inst === '반납하고 있어요/mine', '반납 버튼은 누르는 즉시 "반납하고 있어요"로 바뀌고, 완료 화면은 서버가 답한 뒤에 뜬다');
+    await pg.waitForFunction(() => stack[stack.length - 1] === 'returned'); await settle(); await pg.click('.bottom .btn'); await settle();
+    // 미리 받기
+    await pg.evaluate(() => { S.room = null; S.roomAt = 0; S.cat = null; S.catAt = 0; prefetchAt = 0; prefetch(); }); await pg.waitForFunction(() => S.room && S.cat);
+    ok(await pg.evaluate(() => { go('room'); return !!document.querySelector('#cal .days'); }), '홈을 보는 동안 물품·강의실을 미리 받아, 누르면 기다림 없이 달력이 보인다'); await settle(); await pg.waitForTimeout(200); await shot('02d-room');
+    await pg.evaluate(() => home()); await settle();
 
+    await pg.evaluate(() => call('rent', { itemIds: [S.cat.items.filter(i => i.available)[0].id], reports: [] }).then(() => refreshHome())); // 아래 알림·캘린더 점검용으로 하나 빌려 둔다
     console.log('\n■ V9 학우 화면: 알림함 · 달력 · 자주 묻는 질문 · 내 정보 · 혜택 사진');
     await pg.evaluate(() => { localStorage.removeItem('bth_alSeen'); home(); }); await settle(); await pg.waitForTimeout(300);
     ok(await pg.locator('#bellBtn i').count() === 1, '홈 종에 빨간 숫자(볼 알림)가 있다');
@@ -94,14 +115,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await shot('10-alerts');
     await pg.click('.overlay [data-x]'); await pg.waitForTimeout(300);
     ok(await pg.locator('#bellBtn i').count() === 0, '알림함을 한 번 열면 숫자가 사라진다');
-    // 홈 간격: 타일 사이(세로·가로), 타일→바로 가기, 바로 가기 사이가 눈으로 보기에 같다(타일 그림자 8px 포함)
-    const gaps = await pg.evaluate(() => {
-      const t = [...document.querySelectorAll('#tiles .tile')].map(e => e.getBoundingClientRect()), mb = [...document.querySelectorAll('.more-btn')].map(e => e.getBoundingClientRect());
-      return { g: [Math.round(t[2].top - (t[0].bottom + 8)), Math.round(t[1].left - (t[0].right + 8)), Math.round(mb[0].top - (t[2].bottom + 8))], n: mb.length,
-        edges: [Math.round(mb[0].left - t[0].left), Math.round(mb[0].right - (t[1].right + 8))] };
-    });
-    ok(gaps.n === 1 && gaps.g.every(g => g === gaps.g[0]) && gaps.edges.join() === '0,0', '홈 타일 간격과 타일→[이달의 캘린더] 간격이 같고, 캘린더 버튼이 한 줄 가득 (' + gaps.g.join(',') + ')');
-    await pg.click('.more-btn:has-text("이달의 캘린더")'); await settle(); await pg.waitForSelector('.cgrid .cd');
+    await pg.click('#tabs [data-tab=cal]'); await pg.waitForSelector('.cgrid .cd');
     await pg.waitForFunction(() => document.querySelectorAll('.cd .dots i').length > 0);
     ok(await pg.locator('.cd.today.on').count() === 1, '달력은 오늘이 골라진 채 열린다');
     const sk = await pg.evaluate(() => { const keep = S.cal; S.cal = null; S.calLoading = true; paintCal(); const r = { grid: !!document.querySelector('#calGrid.cal-sk[aria-busy="true"]'), rows: document.querySelectorAll('#calAgenda .sk-row').length };
@@ -114,8 +128,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     if (tomorrow.slice(0, 7) === await pg.evaluate(() => S.calMonth)) { await pg.click('.cd[data-d="' + tomorrow + '"]'); ok(/종강 총회/.test(await pg.textContent('#calAgenda')), '날짜를 누르면 그날 일정이 아래에 보인다'); }
     else ok(true, '날짜를 누르면 그날 일정이 아래에 보인다 (내일이 다음 달이라 건너뜀)');
     await pg.click('.cal-head [aria-label="다음 달"]'); ok(/\d+년 \d+월/.test(await pg.textContent('#calTitle')), '다음 달로 넘긴다');
-    await pg.click('.top .icon-btn[aria-label="뒤로"]'); await settle();
-    ok(await pg.locator('.more-btn:has-text("자주 묻는 질문")').count() === 0, '홈에는 [자주 묻는 질문] 버튼이 따로 없다');
+    await pg.click('#tabs [data-tab=home]');
     await pg.click('.help-btn'); await pg.waitForSelector('.help-tabs');
     ok(await pg.isVisible('#helpGuide') && !(await pg.isVisible('#helpFaq')), "'?'를 누르면 [앱 사용법] 탭부터 보인다");
     await pg.click('.help-tabs button:has-text("자주 묻는 질문")'); await pg.waitForSelector('#helpFaq .faq details');
@@ -123,7 +136,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     await pg.fill('#faq_q', '비밀번호'); ok(await pg.locator('.faq details').count() === 1 && await pg.locator('.faq details[open]').count() === 1, '찾으면 맞는 질문만 펼쳐서 보인다');
     await shot('12-faq'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
     await pg.evaluate(() => home()); await settle();
-    await pg.click('.me-chip'); await settle(); await pg.waitForSelector('.hist-sum'); await pg.waitForSelector('.pref');
+    await pg.click('#tabs [data-tab=profile]'); await pg.waitForSelector('.hist-sum'); await pg.waitForSelector('.pref');
     ok(await pg.locator('.hrow').count() >= 2, '내 정보에 지난 대여 기록이 보인다');
     await pg.click('.pref >> nth=1'); await pg.waitForFunction(() => /껐어요/.test(document.querySelector('#toast').textContent));
     ok(await pg.getAttribute('.pref >> nth=1', 'aria-checked') === 'false', '알림 설정을 끄면 바로 저장된다');
@@ -141,9 +154,21 @@ const ok = (c, m) => { if (c) { pass++; console.log('  통과  ' + m); } else { 
     console.log('\n■ 동작 줄이기 설정');
     const c2 = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' }); const p2 = await c2.newPage();
     await p2.addInitScript(() => { try { localStorage.setItem('bth_intro', '1'); } catch (e) { } });
-    await p2.goto(BASE + '/index.html'); await p2.fill('#l_id', '20260002'); await p2.fill('#l_pw', '123456'); await p2.click('#loginBtn'); await p2.waitForSelector('#nfab');
-    await p2.click('#nfab');
+    await p2.goto(BASE + '/index.html'); await p2.fill('#l_id', '20260002'); await p2.fill('#l_pw', '123456'); await p2.click('#loginBtn'); await p2.waitForSelector('#tiles');
+    await p2.click('.tile >> nth=3');
     ok(await p2.evaluate(() => !document.getElementById('navGhost') && !document.querySelector('.nav-push')), '넘김 효과 없이 바로 바뀐다'); await c2.close();
+
+    console.log('\n■ 휴대폰에 저장해 두고 바로 열기 · 좁은 화면');
+    const c3 = await b.newContext({ viewport: { width: 320, height: 640 } }), p3 = await c3.newPage();
+    await p3.addInitScript(() => { try { localStorage.setItem('bth_intro', '1'); } catch (e) { } });
+    await p3.goto(BASE + '/'); await p3.fill('#l_id', '20260002'); await p3.fill('#l_pw', '123456'); await p3.click('#loginBtn'); await p3.waitForSelector('#tiles');
+    const over = [];
+    for (const v of ['home', 'notices', 'cal', 'profile', 'pick', 'mine', 'room', 'suggest', 'links', 'sgMine', 'roomMine']) { await p3.evaluate(v => { noGhost = true; stack = v === 'home' ? [] : ['home']; go(v); }, v); await p3.waitForTimeout(150); if (await p3.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.ph-t')].some(e => e.scrollWidth > e.clientWidth))) over.push(v); }
+    ok(!over.length, '폭 320px에서도 옆으로 넘치거나 제목이 잘리지 않는다' + (over.length ? ': ' + over : ''));
+    await p3.evaluate(() => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)); await p3.waitForFunction(() => navigator.serviceWorker.controller);
+    const hits = []; await c3.route('**/*', r => { const q = r.request(); if (!q.serviceWorker() && /\.(js|css)|\/$/.test(new URL(q.url()).pathname)) hits.push(q.url()); return r.continue(); });
+    await c3.setOffline(true); await p3.reload(); await p3.waitForSelector('#tiles .tile', { timeout: 4000 });
+    ok(await p3.isVisible('#tabs'), '인터넷이 끊겨도 저장해 둔 화면으로 홈이 바로 열린다'); await c3.close();
 
     console.log('\n■ 관리자 화면');
     await pg.goto(BASE + '/admin.html'); await pg.fill('#a_sid', '20260001'); await pg.fill('#a_pw', '123456'); await pg.click('#loginBtn');

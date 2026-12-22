@@ -9,6 +9,7 @@
 - **이달의 캘린더**: 분류와 색은 인스타 포스터와 같습니다(공약·정기행사·운영·학사·임용/한능검). 자주 묻는 질문은 '?' 안의 탭입니다.
 - **관리자 화면**: 오늘 할 일·물품·강의실·소식·더보기 다섯 구역입니다. 앱이 알아서 쓰는 시트는 숨겨 두었고 지우거나 합치지 않습니다.
 - **속도용 저장본**: 서버는 `cached_()`(공지·일정·혜택·질문처럼 모두에게 같은 내용만), 화면은 `KEEP`/`prefetch()`를 씁니다. 저장본에 쓰는 시트를 늘리면 `CACHE_SHEETS_`에도 적어야 고친 내용이 바로 보입니다.
+- **아래 메뉴와 첫머리**: 홈·공지·캘린더·내 정보는 아래 메뉴(`TABS`, `goTab()`), 큰 제목은 `phead()` 하나로 그립니다. 큰 버튼(`.bottom`)이 있는 화면에서는 메뉴를 숨깁니다. 물품대여는 `pick`(빌리기)·`mine`(내 대여) 두 탭입니다.
 - **검색 차단**: 외부 검색에 나오지 않게 막아 두었습니다(noindex). 풀지 마세요.
 
 ## 폴더 구조
@@ -18,7 +19,7 @@
 - **`apps-script/`(구글 시트 쪽 서버)**: `Code.gs`, `Index.html`, `Admin.html`, `Common.html`, `Styles.html`, `Logos.html`, `appsscript.json`
   - 서버 로직과 데이터 읽고 쓰기는 `Code.gs`에 있습니다.
   - `apps-script/*.html`은 구글 안에서 직접 보여 주는 화면이고, 루트 화면과 **같은 화면의 다른 버전**입니다. 화면을 고칠 때는 두 쪽이 모두 맞는지 확인하세요.
-  - `Index.html`의 `<script>` 안은 `app.js`, `Admin.html`의 `<script>`는 `admin.js`·`<style>`은 `admin.css`, `Common.html`은 `common.js`, `Styles.html`의 `<style>` 안은 `styles.css`와 내용이 같습니다. 루트 파일을 고친 뒤 `node tests/sync-apps-script.js`로 옮겨 주세요.
+  - `Index.html`의 `<script>` 안은 `app.js`, `Admin.html`의 `<script>`는 `admin.js`·`<style>`은 `admin.css`, `Common.html`은 `common.js`, `Styles.html`의 `<style>` 안은 `styles.css`와 내용이 같습니다. 루트 파일을 고친 뒤 `node tests/sync-apps-script.js`로 옮겨 주세요. 이 명령은 `sw.js`의 `VERSION`·`FILES`(화면 파일 지문)도 함께 맞춥니다. **이걸 빼먹으면 학우 휴대폰에 옛 화면이 남습니다**(자동 테스트가 막아 줍니다).
   - `Logos.html`은 그림을 GitHub Pages의 `img/` 주소로 불러옵니다(`logos.js`와 같은 그림). 그림 이름을 바꾸면 두 파일을 함께 고칩니다.
 - **`tests/`(자동 테스트·연습용 서버)**: 운영·테스트 시트와 무관하게 컴퓨터에서만 돕니다. 아래 [검증 방법] 참고.
 

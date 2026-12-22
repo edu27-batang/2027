@@ -60,13 +60,14 @@ function toast(msg) {
 }
 
 /* 버튼 기다림 표시. 큰 카드 버튼(.big·.pill-btn 등)은 내용을 지우지 않고 크기를 그대로 둔 채 빙글 표시만 얹는다. */
-function busy(btn, on) {
+/* label을 주면 누르는 즉시 '○○하고 있어요'로 바뀐다. 끝났다는 표시는 서버가 확인한 뒤에만 한다 */
+function busy(btn, on, label) {
   if (!btn) return;
   var keep = !btn.classList.contains('btn');
   if (on) {
     if (keep) { btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true'); btn.disabled = true; return; }
     btn.style.minWidth = btn.offsetWidth + 'px';
-    btn.dataset.label = btn.innerHTML; btn.innerHTML = ''; btn.classList.add('loading'); btn.disabled = true;
+    btn.dataset.label = btn.innerHTML; btn.textContent = label || ''; btn.classList.add('loading'); btn.disabled = true;
   } else {
     if (keep) { btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); btn.disabled = false; return; }
     btn.innerHTML = btn.dataset.label || btn.innerHTML; btn.classList.remove('loading'); btn.disabled = false; btn.style.minWidth = '';
@@ -276,6 +277,8 @@ function calLegend(withMine) {
 
 function svg(d, sw) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; }
 var I = {
+  home: svg('<path d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19.5z"/><path d="M9.5 21v-6h5v6"/>'),
+  user: svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>'),
   back: svg('<path d="M15 5l-7 7 7 7"/>', 2.2),
   chev: svg('<path d="M9 5l7 7-7 7"/>', 2.2).replace('<svg', '<svg class="chev"'),
   check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 3),
