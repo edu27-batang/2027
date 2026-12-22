@@ -1,0 +1,22 @@
+name: 자동 테스트
+
+# main에 합치기 전(PR)에 미리 검사한다. 배포는 하지 않고, 비밀 값도 쓰지 않는다.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 서버 자동 테스트
+        run: node tests/api.test.js
+      - name: 두 화면 파일이 같은지 확인
+        run: node tests/sync-apps-script.js --check

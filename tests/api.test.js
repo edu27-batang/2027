@@ -31,6 +31,48 @@ console.log('\n■ 가입 · 로그인 · 이메일 인증');
   });
 }
 
+console.log('\n■ 동시에 고칠 때 다른 학우 줄을 건드리지 않는다');
+{
+  // 잠금을 기다리는 동안 맨 위 학우(20260001)가 탈퇴해 줄이 하나씩 밀린 상황
+  const mk = () => {
+    const e = createEnv({ quiet: true, settings: { '관리자 학번': '20260004' } }), tok = {};
+    [['20260001', '가학우'], ['20260002', '나학우'], ['20260003', '다학우'], ['20260004', '라관리']].forEach(([s, n]) => { tok[s] = e.signup(s, n, 's' + s + '@kookmin.ac.kr'); });
+    return { e, tok };
+  };
+  const race = e => { let once = false; const gone = () => { if (!once) { once = true; e.sheets['회원'].data.splice(1, 1); } return true; }; e.ctx.LockService = { getScriptLock: () => ({ waitLock: gone, tryLock: gone, releaseLock() { } }) }; };
+  const names = e => e.rows('회원').map(r => r['이름']);
+  const row = (e, sid) => e.rows('회원').filter(r => String(r['학번']) === sid)[0];
+  t('탈퇴: 본인 줄만 지운다', () => { const { e, tok } = mk(); race(e); e.ok('withdraw', { token: tok['20260002'], password: '123456' }); eq(names(e), ['다학우', '라관리']); });
+  t('비밀번호 재설정: 본인 비밀번호만 바뀐다', () => {
+    const { e } = mk(); e.cache['rst_abc'] = '20260002'; race(e); e.ok('resetPw', { reset: 'abc', password: '654321' });
+    yes(e.ok('login', { studentId: '20260002', password: '654321' }).token); yes(e.ok('login', { studentId: '20260003', password: '123456' }).token);
+  });
+  t('연락처 바꾸기: 본인 전화번호만 바뀐다', () => {
+    const { e, tok } = mk(), was = row(e, '20260003')['전화번호']; race(e);
+    e.ok('updateProfile', { token: tok['20260002'], email: 's20260002@kookmin.ac.kr', phone: '01099998888' });
+    yes(/99998888|9999-8888/.test(row(e, '20260002')['전화번호'])); eq(row(e, '20260003')['전화번호'], was);
+  });
+  t('관리자의 로그인 풀기: 고른 학우만 풀린다', () => {
+    const { e, tok } = mk(), at = e.ok('adminLogin', { studentId: '20260004', password: '123456' }).token; race(e);
+    e.ok('adminMemberLogout', { token: at, studentId: '20260002' }); err(e.api('me', { token: tok['20260002'] }), /로그인/); yes(e.ok('me', { token: tok['20260003'] }));
+  });
+  t('로그인: 마지막 로그인도 본인 줄에만 남는다', () => {
+    const { e } = mk(); e.sheets['회원'].data.forEach((r, i) => { if (i) r[e.sheets['회원'].data[0].indexOf('마지막로그인')] = ''; });
+    race(e); e.ok('login', { studentId: '20260002', password: '123456' }); yes(row(e, '20260002')['마지막로그인']); yes(!row(e, '20260003')['마지막로그인']);
+  });
+  t('사람이 몰려 잠금을 못 잡아도 로그인은 된다', () => { const { e } = mk(); e.ctx.LockService = { getScriptLock: () => ({ tryLock: () => false, releaseLock() { } }) }; yes(e.ok('login', { studentId: '20260002', password: '123456' }).token); });
+}
+
+console.log('\n■ 안내 문구가 지금 규칙과 맞는다');
+{
+  const e = createEnv({ quiet: true, settings: { '물품대여 열기': '', '강의실 예약 열기': '' } }), tok = e.signup('20260001', '김관리', 'admin@kookmin.ac.kr');
+  t('가림막 문구의 조사가 맞다', () => { err(e.api('catalog', { token: tok }), /물품대여는 3월/); err(e.api('roomInfo', { token: tok }), /강의실 예약은 3월/); });
+  t('시트에 남은 옛 기본 답변은 새 규칙으로 보인다', () => {
+    e.ctx.seedFaq_(); e.ctx.table_('자주묻는질문').set(2, '답변', e.ctx.FAQ_OLD_ANSWER_);
+    const a = e.ok('faq', { token: tok }).items.filter(x => /누가 빌릴/.test(x.q))[0].a; yes(/전공서적은 교육학과 학우 누구나/.test(a), a);
+  });
+}
+
 console.log('\n■ 시트 수식 주입 막기');
 {
   const e = createEnv({ quiet: true });

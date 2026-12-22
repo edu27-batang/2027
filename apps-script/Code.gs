@@ -1,10 +1,10 @@
 /**
- * 바탕화면 V5 — 교육학과 학생회 '바탕'의 학우용 앱
+ * 바탕화면 V9 — 교육학과 학생회 '바탕'의 학우용 앱
  *   ① 물품대여  ② 강의실 예약(북악관 1005호)  ③ 건의  ④ KMU 혜택  ⑤ 학과 공지  + 관리자 화면
  *
  * 구조
  *  - 이 스크립트는 구글 시트에 붙어 있는(컨테이너 바인딩) Apps Script 프로젝트다.
- *  - 시트 13개: 설정 / 물품 / 납부자 / 혜택 (학생회가 채움) · 대여기록 / 물품신고 / 대여정지 / 예약 / 예약중지 / 건의 / 회원 / 관리기록 / 공지 (앱이 씀)
+ *  - 시트 18개: 이름은 아래 SHEET, 탭 순서와 숨기는 시트는 SHEET_ORDER · HIDDEN_SHEETS_ 에 있다.
  *  - 서버는 시트의 '열 이름'(1행)으로 칸을 찾는다. 열 순서를 바꾸거나 열을 끼워 넣어도 된다. 열 이름만 바꾸지 않으면 된다.
  *  - 화면을 띄우는 방법이 두 가지이고, 같은 코드로 둘 다 된다.
  *    (가) Apps Script 웹앱: doGet이 Index·Admin HTML을 보여 주고, 화면은 google.script.run으로 api()를 부른다.
@@ -105,7 +105,7 @@ var SETTING_DEFAULTS = [
   ['대여 기간(일)', 7, '[물품] 시트의 반납 기한 칸이 비어 있는 물품의 대여 기간'],
   ['1인 최대 대여 수', 3, '한 사람이 동시에 빌릴 수 있는 수'],
   ['보관 장소', '과방 나눔 책장', '대여·반납 화면과 메일에 나와요'],
-  ['납부자 확인', '사용', '사용 / 사용 안 함. 사용이면 [납부자] 시트에 있는 학우만 물품대여를 볼 수 있어요'],
+  ['납부자 확인', '사용', '사용 / 사용 안 함. 사용이면 복지물품은 [납부자] 시트에 있는 학우만 빌릴 수 있어요(전공서적은 누구나)'],
   ['연체 중 대여 막기', '사용', '사용 / 사용 안 함. 연체 물품이 있으면 새로 못 빌려요'],
   ['연체 정지 기준(회)', 3, '이번 학기(3월 1일·9월 1일부터) 연체 횟수가 이 수가 되면 대여 정지. 연체로 정지된 뒤 0회부터 다시 세요'],
   ['대여 정지 기간(일)', 7, '연체 기준 횟수·분실·파손 확인 때 오늘부터 이 날 수만큼 새 대여를 막아요(반납은 돼요)'],
@@ -187,7 +187,7 @@ var GATED_ = { '물품대여 열기': ['catalog', 'rent', 'mine', 'requestReturn
 function featureOpen_(key) { return String(getSetting_(key) || '').trim() === '사용'; }
 function closedGate_(name) {
   try {
-    for (var k in GATED_) if (GATED_[k].indexOf(name) >= 0 && !featureOpen_(k)) return (k === '물품대여 열기' ? '물품대여' : '강의실 예약') + '는 3월에 열려요. 조금만 기다려 주세요!';
+    for (var k in GATED_) if (GATED_[k].indexOf(name) >= 0 && !featureOpen_(k)) return (k === '물품대여 열기' ? '물품대여는' : '강의실 예약은') + ' 3월에 열려요. 조금만 기다려 주세요!';
   } catch (e) { }
   return '';
 }
@@ -266,6 +266,17 @@ function api(name, payload) {
  * rows: [{row: 시트 줄 번호, '열 이름': 값, ...}], set(줄, 열 이름, 값), append([{열 이름: 값}])
  */
 var tableMemo_ = {};
+/**
+ * 한 번에 한 사람만 고치게 잠근다. 기다리는 동안 다른 사람이 줄을 지우면 줄 번호가 밀리므로,
+ * 잠금을 잡은 뒤에는 앞서 읽어 둔 표를 버린다. 고칠 줄은 반드시 잠금을 잡은 뒤에 다시 찾는다.
+ */
+function lock_(ms, msg) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(ms)) throw userError_(msg || '지금 사용하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.');
+  SpreadsheetApp.flush();
+  tableMemo_ = {};
+  return lock;
+}
 function table_(name) {
   if (tableMemo_[name]) return tableMemo_[name];
   var t = readTable_(name);
@@ -669,8 +680,7 @@ function apiSignup_(p) {
   var email = cleanSchoolEmail_(p.email), phone = cleanPhone_(p.phone);
   if (!p.agree) throw userError_('개인정보 수집·이용에 동의해야 가입할 수 있어요.');
   if (!String(p.code || '').trim()) throw userError_('이메일 인증번호를 입력해 주세요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     if (findUser_(sid)) throw userError_(ALREADY_JOINED_);
     checkCode_('signup', sid, email, p.code);
@@ -684,13 +694,30 @@ function apiSignup_(p) {
   } finally { lock.releaseLock(); }
 }
 
+/**
+ * [회원] 한 줄 고치기: 잠근 뒤 학번으로 줄을 다시 찾아 쓴다. 회원이 없으면 null.
+ * fill(u) → {열 이름: 값}. 찾은 회원의 지금 값을 보고 정한다.
+ */
+function updateUser_(sid, fill, ms) {
+  var lock = lock_(ms || 15000);
+  try {
+    var t = table_(SHEET.USERS), u = readUsers_(t).filter(function (x) { return x.studentId === sid; })[0];
+    if (!u) return null;
+    var v = fill(u);
+    Object.keys(v).forEach(function (h) { t.set(u.row, h, v[h]); });
+    SpreadsheetApp.flush();
+    return findUser_(sid);
+  } finally { lock.releaseLock(); }
+}
+
 /** payload: {studentId, password} → {token, user}. 5번 틀리면 10분 잠금 */
 function apiLogin_(p) {
   var r = checkPassword_(p);
-  r.t.set(r.u.row, '마지막로그인', new Date());
+  // 마지막 로그인 기록은 곁다리라, 사람이 몰려 잠금을 못 잡아도 로그인은 그대로 된다
+  try { updateUser_(r.u.studentId, function () { return { '마지막로그인': new Date() }; }, 3000); } catch (e) { console.warn('마지막 로그인 기록 못 함: ' + e); }
   return { token: makeToken_(r.u), user: profile_(r.u) };
 }
-/** 학번·비밀번호 확인(5번 틀리면 10분 잠금). 맞으면 {u, t} */
+/** 학번·비밀번호 확인(5번 틀리면 10분 잠금). 맞으면 {u} */
 function checkPassword_(p) {
   var sid = String(p.studentId || '').replace(/\D/g, '');
   if (!SID_RE.test(sid)) throw userError_('학번 8자리를 확인해 주세요.');
@@ -706,8 +733,11 @@ function checkPassword_(p) {
     throw userError_('비밀번호가 맞지 않아요. (' + (fails + 1) + '/5)');
   }
   cache.put(key, '0', 1);
-  if (v.upgraded) { t.set(u.row, '비밀번호(암호화)', v.upgraded); u.hash = v.upgraded; }
-  return { u: u, t: t };
+  if (v.upgraded) { // 그 사이 비밀번호를 바꿨으면 덮어쓰지 않는다. 못 바꿔도 다음 로그인 때 다시 한다
+    var old = u.hash;
+    try { updateUser_(sid, function (now) { return now.hash === old ? { '비밀번호(암호화)': v.upgraded } : {}; }, 3000); } catch (e) { console.warn('비밀번호 형식 바꾸기 미룸: ' + e); }
+  }
+  return { u: u };
 }
 
 /** payload: {token} → 내 정보와 납부자 여부 */
@@ -722,10 +752,9 @@ function apiUpdateProfile_(p) {
     if (!String(p.code || '').trim()) throw userError_('새 이메일로 받은 인증번호를 입력해 주세요.');
     checkCode_('change', u.studentId, email, p.code);
   }
-  var t = table_(SHEET.USERS);
-  t.set(u.row, '이메일', email); t.set(u.row, '전화번호', phone);
-  SpreadsheetApp.flush();
-  return profile_(findUser_(u.studentId));
+  var done = updateUser_(u.studentId, function () { return { '이메일': email, '전화번호': phone }; });
+  if (!done) throw userError_('회원 정보를 찾을 수 없어요.');
+  return profile_(done);
 }
 
 /**
@@ -737,8 +766,7 @@ function apiWithdraw_(p) {
   var r = checkPassword_({ studentId: me.studentId, password: p.password });
   var open = readRentals_().filter(function (x) { return x.studentId === me.studentId && (x.status === RENT_STATUS.OUT || x.status === RENT_STATUS.CHECK); });
   if (open.length) throw userError_('아직 돌려주지 않은 물품이 있어요. 반납을 마친 뒤 탈퇴할 수 있어요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.USERS), u = readUsers_(t).filter(function (x) { return x.studentId === me.studentId; })[0];
     if (u) t.deleteRow(u.row);
@@ -776,14 +804,9 @@ function apiResetPw_(p) {
   var sid = cache.get('rst_' + String(p.reset || ''));
   if (!sid) throw userError_('링크가 만료됐어요. 비밀번호 찾기를 다시 해 주세요.');
   if (!PW_RE.test(String(p.password || ''))) throw userError_('비밀번호는 숫자 6자리로 정해 주세요.');
-  var t = table_(SHEET.USERS);
-  var u = readUsers_(t).filter(function (x) { return x.studentId === sid; })[0];
-  if (!u) throw userError_('회원 정보를 찾을 수 없어요.');
-  var salt = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
-  t.set(u.row, '비밀번호(암호화)', hashPw_(String(p.password), salt));
-  t.set(u.row, '솔트', salt);
-  t.set(u.row, '세션버전', u.ver + 1);
-  SpreadsheetApp.flush();
+  var salt = Utilities.getUuid().replace(/-/g, '').slice(0, 16), hash = hashPw_(String(p.password), salt);
+  var done = updateUser_(sid, function (u) { return { '비밀번호(암호화)': hash, '솔트': salt, '세션버전': u.ver + 1 }; });
+  if (!done) throw userError_('회원 정보를 찾을 수 없어요.');
   cache.put('rst_' + String(p.reset), '', 1);
   cache.put('lgf_' + sid, '0', 1);
   return { studentId: sid };
@@ -877,8 +900,7 @@ function apiRent_(p) {
   var reports = cleanReports_(p.reports, itemIds);
   var rentIds = itemIds.filter(function (id) { return !reports[id]; });
 
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) throw userError_('지금 사용하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.');
+  var lock = lock_(15000, '지금 사용하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.');
   try {
     var bans = readRentBans_();
     var ban = activeRentBan_(who.studentId, bans);
@@ -988,8 +1010,7 @@ function apiRequestReturn_(p) {
   var who = checkPerson_(p, false, true);
   var ids = (p.rentalIds || []).map(String);
   if (!ids.length) throw userError_('반납할 물품을 골라 주세요.');
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) throw userError_('잠시 뒤 다시 눌러 주세요.');
+  var lock = lock_(15000, '잠시 뒤 다시 눌러 주세요.');
   try {
     var rt = table_(SHEET.RENTALS), rentals = readRentals_(rt);
     var it = table_(SHEET.ITEMS), items = readItems_(it);
@@ -1087,18 +1108,15 @@ function apiAdminMembers_(p) {
 function apiAdminMemberLogout_(p) {
   requireAdmin_(p);
   var sid = String(p.studentId || '');
-  var t = table_(SHEET.USERS), u = readUsers_(t).filter(function (x) { return x.studentId === sid; })[0];
+  var u = updateUser_(sid, function (x) { return { '세션버전': x.ver + 1 }; });
   if (!u) throw userError_('회원을 찾을 수 없어요.');
-  t.set(u.row, '세션버전', u.ver + 1);
-  SpreadsheetApp.flush();
   return { studentId: sid, name: u.name };
 }
 function apiAdminMemberDelete_(p) {
   requireAdmin_(p);
   var sid = String(p.studentId || '');
   if (String(p.confirm || '').replace(/\D/g, '') !== sid) throw userError_('지울 학번을 똑같이 적어 주세요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.USERS), u = readUsers_(t).filter(function (x) { return x.studentId === sid; })[0];
     if (!u) throw userError_('회원을 찾을 수 없어요. 이미 지웠을 수 있어요.');
@@ -1199,8 +1217,7 @@ function apiAdminConfirm_(p) {
 /** 반납 신청이 왔는데 물품이 없다 → 다시 대여중으로 돌리고 학우에게 알림 */
 function apiAdminReject_(p) {
   requireAdmin_(p);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var rt = table_(SHEET.RENTALS), rentals = readRentals_(rt);
     var it = table_(SHEET.ITEMS), items = readItems_(it);
@@ -1232,8 +1249,7 @@ function apiAdminItemStatus_(p) {
   requireAdmin_(p);
   var allowed = [ITEM_STATUS.OK, ITEM_STATUS.OFF];
   if (allowed.indexOf(p.status) < 0) throw userError_('바꿀 수 없는 상태예요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
   var t = table_(SHEET.ITEMS);
   var it = readItems_(t).filter(function (x) { return x.id === String(p.itemId); })[0];
@@ -1250,8 +1266,7 @@ function apiAdminMemo_(p) {
   requireAdmin_(p);
   var text = String(p.text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (!text) throw userError_('메모를 적어 주세요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.ITEMS);
     var it = readItems_(t).filter(function (x) { return x.id === String(p.itemId || '').toUpperCase(); })[0];
@@ -1280,8 +1295,7 @@ function apiAdminRemind_(p) {
 }
 
 function closeRentals_(ids, rentStatus, itemStatus, memo) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var rt = table_(SHEET.RENTALS), rentals = readRentals_(rt);
     var it = table_(SHEET.ITEMS), items = readItems_(it);
@@ -1386,8 +1400,7 @@ function apiAdminReport_(p) {
   requireAdmin_(p);
   var itemStatus = p.item === ITEM_STATUS.OFF ? ITEM_STATUS.OFF : p.item === ITEM_STATUS.OK ? ITEM_STATUS.OK : '';
   if (!itemStatus) throw userError_('물품을 사용 중지할지, 대여 가능으로 돌릴지 골라 주세요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var rp = table_(SHEET.REPORTS);
     var x = readReports_(rp).filter(function (r) { return r.code === String(p.code || ''); })[0];
@@ -1423,8 +1436,7 @@ function apiAdminReport_(p) {
 function apiAdminRentUnban_(p) {
   requireAdmin_(p);
   var sid = String(p.studentId || '').replace(/\D/g, '');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
   var t = table_(SHEET.RBANS), n = 0;
   readRentBans_().forEach(function (b) {
@@ -1517,8 +1529,7 @@ function apiRoomBook_(p) {
   if (small && end - start > maxTwo) throw userError_('2명이면 ' + maxTwo + '시간까지 예약할 수 있어요. 3명 이상이면 ' + cfg.maxPer + '시간까지 돼요.');
   if (end - start > cfg.maxPer) throw userError_('한 번에 ' + cfg.maxPer + '시간까지 예약할 수 있어요.');
 
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) throw userError_('지금 예약하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.');
+  var lock = lock_(15000, '지금 예약하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.');
   try {
     var now = new Date();
     var win = roomWindow_(cfg, now);
@@ -1588,8 +1599,7 @@ function ownRoom_(p, t) {
 
 /** payload: {token, rid} */
 function apiRoomCancel_(p) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.ROOMS), r = ownRoom_(p, t);
     if (r.status !== ROOM_STATUS.OK) throw userError_('취소할 수 없는 예약이에요.');
@@ -1612,8 +1622,7 @@ function apiRoomCheckout_(p) {
     if (m[3].length > 7000000) throw userError_('사진이 너무 커요. 다시 골라 주세요.');
     return { mime: m[1], ext: m[2] === 'jpeg' ? 'jpg' : m[2], data: m[3], i: i };
   });
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = lock_(20000);
   try {
     var t = table_(SHEET.ROOMS), r = ownRoom_(p, t);
     if (r.status !== ROOM_STATUS.OK) throw userError_('이미 퇴실 사진을 올렸어요.');
@@ -1711,8 +1720,7 @@ function adminRoomsData_() {
 /** payload: {token, rid, result:'ok'|'warn', memo} — 퇴실 확인. 사진 없이 끝난 예약에도 쓸 수 있다. */
 function apiAdminRoomReview_(p) {
   requireAdmin_(p);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.ROOMS);
     var r = readRooms_(t).filter(function (x) { return x.rid === String(p.rid || ''); })[0];
@@ -1734,8 +1742,7 @@ function apiAdminRoomReview_(p) {
 /** payload: {token, rid, memo} — 학생회 사정으로 예약 취소. 학우에게 메일이 간다. */
 function apiAdminRoomCancel_(p) {
   requireAdmin_(p);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.ROOMS);
     var r = readRooms_(t).filter(function (x) { return x.rid === String(p.rid || ''); })[0];
@@ -1770,8 +1777,7 @@ function apiAdminRoomBan_(p) {
   var now = new Date();
   var start = ymd_(now), end = ymd_(addDays_(now, days - 1));
   var reason = String(p.reason || '').trim().slice(0, 100);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var rt = table_(SHEET.ROOMS), rooms = readRooms_(rt);
     var mine = rooms.filter(function (r) { return r.studentId === sid; });
@@ -1806,8 +1812,7 @@ function apiAdminRoomBan_(p) {
 function apiAdminRoomUnban_(p) {
   requireAdmin_(p);
   var sid = String(p.studentId || '').replace(/\D/g, '');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.BANS), n = 0;
     readBans_().forEach(function (b) {
@@ -1848,8 +1853,7 @@ function apiSuggest_(p) {
   if (cnt >= cap) throw userError_(sender ? '건의를 연달아 많이 보냈어요. 10분 뒤 다시 보내 주세요.' : '지금 건의가 많이 들어오고 있어요. 잠시 뒤 다시 보내 주세요.');
   cache.put(bucket, String(cnt + 1), 600);
 
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.SUGGEST), have = {};
     readSuggestions_(t).forEach(function (s) { have[s.code] = true; });
@@ -1895,8 +1899,7 @@ function apiAdminSuggest_(p) {
   requireAdmin_(p);
   var answer = String(p.answer || '').trim().slice(0, 1000);
   if (!answer && p.close !== true) throw userError_('답변을 적어 주세요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.SUGGEST);
     var s = readSuggestions_(t).filter(function (x) { return x.code === String(p.code || '').toUpperCase(); })[0];
@@ -2070,8 +2073,7 @@ function cleanNotice_(p) {
 function apiAdminNoticeSave_(p) {
   var admin = requireAdmin_(p);
   var v = cleanNotice_(p);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = lock_(20000);
   try {
     var t = table_(SHEET.NOTICES), now = new Date(), id = String(p.id || '');
     if (id) {
@@ -2104,8 +2106,7 @@ function findNotice_(t, id) {
 function apiAdminNoticeStatus_(p) {
   requireAdmin_(p);
   var status = p.status === NOTICE_STATUS.OFF ? NOTICE_STATUS.OFF : NOTICE_STATUS.ON;
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.NOTICES), n = findNotice_(t, p.id);
     t.set(n.row, '상태', status); t.set(n.row, '수정일시', new Date());
@@ -2116,8 +2117,7 @@ function apiAdminNoticeStatus_(p) {
 /** payload: {token, id} — 시트에서 줄을 지운다(되돌릴 수 없음) */
 function apiAdminNoticeDelete_(p) {
   requireAdmin_(p);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.NOTICES), n = findNotice_(t, p.id);
     t.deleteRow(n.row);
@@ -2205,8 +2205,7 @@ function apiPrefs_(p) {
   var prefs = readPrefs_(), cur = prefOf_(prefs, me.studentId);
   if (p.set && typeof p.set === 'object') {
     Object.keys(PREF_KEYS_).forEach(function (k) { if (typeof p.set[k] === 'boolean') cur[k] = p.set[k]; });
-    var lock = LockService.getScriptLock();
-    lock.waitLock(15000);
+    var lock = lock_(15000);
     try {
       var t = table_(SHEET.PREFS), row = (readPrefs_()[me.studentId] || {}).row;
       var vals = { '반납 알림': cur.rent ? '켬' : '끔', '예약 알림': cur.room ? '켬' : '끔', '수정일시': new Date() };
@@ -2308,8 +2307,7 @@ function apiAdminEventSave_(p) {
   if (title.length < 2 || title.length > 50) throw userError_('일정 이름을 2~50자로 적어 주세요.');
   var category = eventCat_(p.category);
   var v = { '날짜': date, '끝날짜': end === date ? '' : end, '제목': title, '분류': category, '설명': String(p.desc || '').trim().slice(0, 300), '사용': '사용' };
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.EVENTS), id = String(p.id || '');
     if (id) {
@@ -2343,8 +2341,7 @@ function apiAdminEventBulk_(p) {
   if (items.length > 60) throw userError_('한 번에 60개까지 넣을 수 있어요.');
   var rows = items.map(cleanEvent_), now = new Date(), stamp = Utilities.formatDate(now, 'Asia/Seoul', 'yyMMddHHmmss');
   rows.forEach(function (v, i) { v['일정ID'] = 'E' + stamp + (i < 10 ? '0' : '') + i + newCode_().slice(0, 2); v['등록일시'] = now; v['작성자'] = admin.name; });
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     table_(SHEET.EVENTS).append(rows);
     SpreadsheetApp.flush();
@@ -2375,8 +2372,7 @@ function apiAdminPosterSave_(p) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw userError_('몇 월 포스터인지 골라 주세요.');
   var link = String(p.link || '').trim();
   if (link && !safeUrl_(link)) throw userError_('링크는 https:// 로 시작하는 주소를 적어 주세요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = lock_(20000);
   try {
     var cur = readPosters_()[month];
     var fresh = savePhotos_(p.photos, '캘린더 사진 폴더 ID', '이달의 캘린더', month);
@@ -2391,8 +2387,7 @@ function apiAdminPosterSave_(p) {
 }
 function apiAdminEventDelete_(p) {
   requireAdmin_(p);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.EVENTS), e = readEvents_(t).filter(function (x) { return x.id === String(p.id || ''); })[0];
     if (!e) throw userError_('일정을 찾을 수 없어요. 이미 지웠을 수 있어요.');
@@ -2434,7 +2429,7 @@ function apiHistory_(p) {
 
 // ───────────────────────── V9: 자주 묻는 질문 ─────────────────────────
 var FAQ_DEFAULTS = [
-  ['물품대여', '물품은 누가 빌릴 수 있나요?', '학생회비를 낸 교육학과 학우라면 누구나 빌릴 수 있어요. 납부했는데 [미납부]로 보이면 학생회에 알려 주세요.'],
+  ['물품대여', '물품은 누가 빌릴 수 있나요?', '전공서적은 교육학과 학우 누구나, 복지물품은 학생회비 납부자만 빌릴 수 있어요. 학생회비를 냈는데 복지물품이 잠겨 있으면 학생회에 알려 주세요.'],
   ['물품대여', '반납은 어떻게 하나요?', '물품을 제자리에 돌려놓고 바탕화면 [물품대여 → 반납하기]를 눌러 주세요. 학생회가 확인하면 반납이 끝나요.'],
   ['물품대여', '반납 기한을 넘기면 어떻게 되나요?', '연체 안내 메일이 가요. 이번 학기에 연체가 여러 번 쌓이면 일정 기간 대여가 정지돼요.'],
   ['강의실', '강의실은 몇 시간까지 예약할 수 있나요?', '[강의실 예약] 화면 위쪽에 하루·한 번에 쓸 수 있는 시간이 나와요. 인원에 따라 달라요.'],
@@ -2443,13 +2438,15 @@ var FAQ_DEFAULTS = [
   ['계정', '탈퇴하고 싶어요', '[내 정보] 맨 아래 [회원 탈퇴]에서 바로 할 수 있어요. 빌린 물품을 반납한 뒤에 탈퇴할 수 있어요.'],
   ['기타', '건의는 익명인가요?', '기본은 익명이에요. 답변을 메일로 받고 싶으면 실명으로 보내 주세요.']
 ];
+/* 규칙이 바뀌기 전의 기본 답변이 시트에 그대로 남아 있으면 새 답변으로 보여 준다(학생회가 고친 답변은 건드리지 않는다) */
+var FAQ_OLD_ANSWER_ = '학생회비를 낸 교육학과 학우라면 누구나 빌릴 수 있어요. 납부했는데 [미납부]로 보이면 학생회에 알려 주세요.';
 function readFaq_() {
   var sh = ss_().getSheetByName(SHEET.FAQ);
   if (!sh) return FAQ_DEFAULTS.map(function (r, i) { return { id: 'D' + i, category: r[0], q: r[1], a: r[2], order: i + 1, on: true, row: 0 }; });
   if (sh.getLastRow() < 2) return [];
   return table_(SHEET.FAQ).rows.map(function (o) {
     return { row: o.row, id: String(o['질문ID']).trim() || 'ROW' + o.row, category: String(o['분류']).trim() || '기타', q: String(o['질문']).trim(),
-      a: String(o['답변'] || '').trim(), order: String(o['순서']).trim() === '' || isNaN(Number(o['순서'])) ? 999 : Number(o['순서']), on: String(o['사용']).trim() !== '사용 안 함' };
+      a: String(o['답변'] || '').trim() === FAQ_OLD_ANSWER_ ? FAQ_DEFAULTS[0][2] : String(o['답변'] || '').trim(), order: String(o['순서']).trim() === '' || isNaN(Number(o['순서'])) ? 999 : Number(o['순서']), on: String(o['사용']).trim() !== '사용 안 함' };
   }).filter(function (x) { return x.q; }).sort(function (a, b) { return a.order - b.order || a.row - b.row; });
 }
 function seedFaq_() {
@@ -2473,8 +2470,7 @@ function apiAdminFaqSave_(p) {
   if (q.length < 4 || q.length > 80) throw userError_('질문을 4~80자로 적어 주세요.');
   if (a.length < 2 || a.length > 1000) throw userError_('답변을 적어 주세요(1000자까지).');
   var v = { '분류': String(p.category || '기타').trim().slice(0, 12) || '기타', '질문': q, '답변': a, '순서': p.order === '' || p.order == null || isNaN(Number(p.order)) ? 99 : Number(p.order), '사용': p.on === false ? '사용 안 함' : '사용' };
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     seedFaq_();
     var t = table_(SHEET.FAQ), id = String(p.id || '');
@@ -2493,8 +2489,7 @@ function apiAdminFaqSave_(p) {
 }
 function apiAdminFaqDelete_(p) {
   requireAdmin_(p);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     seedFaq_();
     var t = table_(SHEET.FAQ), x = readFaq_().filter(function (f) { return f.id === String(p.id || ''); })[0];
@@ -2526,8 +2521,7 @@ function apiAdminLinkSave_(p) {
   var name = String(p.title || '').replace(/\s+/g, ' ').trim(), url = String(p.url || '').trim();
   if (name.length < 2 || name.length > 40) throw userError_('이름을 2~40자로 적어 주세요.');
   if (url && !safeUrl_(url)) throw userError_('링크는 https:// 로 시작하는 주소를 적어 주세요.');
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = lock_(20000);
   try {
     var t = table_(SHEET.LINKS), id = String(p.id || ''), cur = null;
     if (id) {
@@ -2548,8 +2542,7 @@ function apiAdminLinkSave_(p) {
 }
 function apiAdminLinkDelete_(p) {
   requireAdmin_(p);
-  var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var lock = lock_(15000);
   try {
     var t = table_(SHEET.LINKS), cur = readLinksAll_().filter(function (l) { return l.id === String(p.id || '') && l.name === String(p.name || ''); })[0];
     if (!cur) throw userError_('혜택을 찾을 수 없어요. 새로고침해 주세요.');

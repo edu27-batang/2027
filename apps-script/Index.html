@@ -93,10 +93,10 @@ var scrollMemo = {};                   // 화면 깊이별 스크롤 위치: 뒤
 var GATE_VIEWS = { rent: 'rent', pick: 'rent', rented: 'rent', mine: 'rent', returned: 'rent', room: 'room', roomForm: 'room', roomDone: 'room', roomMine: 'room', checkout: 'room', checkedOut: 'room' };
 function gateClosed(kind) { var h = S.home; return !!h && (kind === 'rent' ? h.rentOpen === false : h.roomOpen === false); }
 function showSoon(kind) {
-  var name = kind === 'rent' ? '물품대여' : '강의실 예약';
+  var name = kind === 'rent' ? '물품대여는' : '강의실 예약은';
   var m = document.createElement('div'); m.className = 'overlay';
   m.innerHTML = '<div class="sheet soon-sheet" role="dialog" aria-modal="true" aria-labelledby="soonT">' + taang(kind === 'rent' ? 'book' : 'room', 120) +
-    '<b id="soonT">' + name + '는 3월에 열려요</b><p class="lead">정식 오픈 준비 중이에요. 그동안 공지·이달의 캘린더·건의·혜택은 지금 바로 쓸 수 있어요.</p>' +
+    '<b id="soonT">' + name + ' 3월에 열려요</b><p class="lead">정식 오픈 준비 중이에요. 그동안 공지·이달의 캘린더·건의·혜택은 지금 바로 쓸 수 있어요.</p>' +
     '<button class="btn primary" data-x>알겠어요</button></div>';
   m.onclick = function (e) { if (e.target === m || e.target.closest('[data-x]')) closeOverlay(m); };
   openOverlay(m);
