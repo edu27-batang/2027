@@ -2910,7 +2910,7 @@ function setup() {
   ss.setActiveSheet(st);
   try {
     SpreadsheetApp.getUi().alert('초기 설정이 끝났어요.\n\n[설정] 시트의 노란 칸(관리자 학번·이메일·웹앱 주소)을 채우고, [물품]·[납부자] 시트를 채워 주세요.\n' +
-      '강의실 원본 사진은 내 드라이브의 「' + APP_NAME + ' 사진 › 강의실 원본 사진」 폴더에 올리면 돼요.');
+      '강의실 원본 사진은 내 드라이브의 「' + APP_NAME + ' 강의실 사진 › 강의실 원본 사진」 폴더에 올리면 돼요.');
   } catch (e) { /* 편집기에서 실행하면 UI가 없다 */ }
 }
 
@@ -2922,7 +2922,7 @@ function ensurePhotoFolders_() {
     try { DriveApp.getFolderById(id); return false; } catch (e) { return true; }
   });
   if (!need.length) return;
-  var parent = DriveApp.createFolder(APP_NAME + ' 사진');
+  var parent = DriveApp.createFolder(APP_NAME + ' 강의실 사진');
   need.forEach(function (k) {
     var f = parent.createFolder(k === '원본 사진 폴더 ID' ? '강의실 원본 사진' : '강의실 퇴실 사진');
     setSetting_(k, f.getId());
